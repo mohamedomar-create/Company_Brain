@@ -43,6 +43,11 @@ Mutation check: weakening the messages RLS policy and the budget cap made 3 DB t
 6. **English** in the header → layout flips to LTR; **عربي** switches back.
 7. **الإعدادات** → AI budget panel, members list, invite form. Invite a colleague with a real email; they log in with their code (needs custom SMTP for non-team emails).
 
+## Fix after first Vercel deploy (2026-12-08)
+
+- Symptom: every page returned "Internal Server Error" on Vercel. Cause: the deployment had no environment variables, and the Supabase client throws when URL/key are missing. (The earlier failed build was commit 28852cf, which had only docs.)
+- Fix: missing settings now show a bilingual "Setup needed" page listing the variable names (never values); `/api/chat` answers 503 `not_configured`. Verified locally with no env: `/`, `/login`, `/chat`, `/admin` → 200 setup page. Unit tests 25/25, e2e 9/9 with env.
+
 ## Known limitations / deferred
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.

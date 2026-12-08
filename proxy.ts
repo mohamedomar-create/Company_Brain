@@ -1,8 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { missingConfig } from "@/lib/setup-check";
 
 /** Refreshes the Supabase session cookie and sends signed-out visitors to /login. Authorization happens in the DB (RLS). */
 export async function proxy(request: NextRequest) {
+  // Not configured yet: let the root layout show the setup page instead of crashing every request.
+  if (missingConfig().length > 0) return NextResponse.next();
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

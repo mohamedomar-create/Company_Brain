@@ -5,6 +5,7 @@ import { chatRequestSchema } from "@/lib/domain/chat";
 import { env } from "@/lib/env";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
+import { missingConfig } from "@/lib/setup-check";
 
 export const maxDuration = 60;
 
@@ -18,6 +19,7 @@ type PostResult = {
  * Workspace, user and role come only from the session, never from the request body.
  */
 export async function POST(req: Request) {
+  if (missingConfig().length > 0) return NextResponse.json({ error: "not_configured" }, { status: 503 });
   const member = await currentMember();
   if (!member) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
