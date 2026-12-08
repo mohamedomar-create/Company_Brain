@@ -1,0 +1,40 @@
+{
+  "name": "company-brain",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "VITE_CONFIG_NATIVE_IGNORE_WARNING=true vitest run -c vitest.db.config.mts",
+    "test:e2e": "playwright test --trace off",
+    "check:secrets": "node --env-file-if-exists=.env.local scripts/check-client-secrets.mjs",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:db && pnpm build && pnpm check:secrets"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^20",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.1",
+    "pg": "^8.23.1",
+    "supabase": "^3.5.0",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.28.0"
+}
