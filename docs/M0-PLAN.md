@@ -1,6 +1,6 @@
 # Company Brain — M0 Plan (awaiting owner approval)
 
-Date: 2026-12-08 · Spec: `docs/SPEC.md` v1.0 · Status: **proposed, no code written**
+Date: 2026-12-08 · Spec: `docs/SPEC.md` v1.0 · Status: **approved by owner 2026-12-08 (decisions A–F accepted)**
 
 ---
 

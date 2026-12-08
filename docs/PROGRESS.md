@@ -2,8 +2,8 @@
 
 | Milestone | Status | Notes |
 |---|---|---|
-| M0 Plan | Awaiting owner approval | `docs/M0-PLAN.md` |
-| M1 Chat + foundation | Not started | |
+| M0 Plan | Approved 2026-12-08 (A–F accepted) | `docs/M0-PLAN.md` |
+| M1 Chat + foundation | In progress | |
 | M2 Knowledge memory | Not started | |
 | M3 Work engine | Not started | |
 | M4 Follow-up + workflows | Not started | |
