@@ -4,7 +4,7 @@ Status key: **Proposed** · **Accepted** · **Superseded**
 
 | # | Decision | Status | Why |
 |---|---|---|---|
-| ADR-001 | One repo, one Next.js app, one Supabase project per environment, Vercel hosting | Accepted | Spec §3. Simplest deployable monolith |
+| ADR-001 | One repo, one Next.js app, one Supabase project per environment, Vercel hosting | Accepted (hosting superseded by ADR-019) | Spec §3. Simplest deployable monolith |
 | ADR-002 | All writes go through small Postgres functions (SECURITY DEFINER, explicit actor/tenant checks); clients have read-only RLS and no write grants | Accepted (refined in M1) | supabase-js has no transactions; functions give atomic record + audit + idempotency, and direct table writes are impossible |
 | ADR-003 | One `pending_actions` table replaces separate approvals and drafts | Accepted | Same shape: proposed payload, actor, expiry, record version |
 | ADR-004 | Reminders via pg_cron + SQL function with unique dedupe keys; no HTTP job endpoint or Vercel cron | Accepted | Deterministic, 0 tokens, retry-safe, avoids Vercel cron limits |
@@ -23,5 +23,6 @@ Status key: **Proposed** · **Accepted** · **Superseded**
 | ADR-016 | Invite-only via a trigger on `auth.users` that rejects emails without an open invitation and creates membership + conversation | Accepted (M1) | No admin API key needed; members log in with an email code |
 | ADR-017 | AI adapter targets the OpenAI-compatible chat-completions API with JSON-schema output (fetch, no SDK) | Accepted (M1) | One small file works with several providers; provider chosen later by benchmark |
 | ADR-018 | AI is enabled only when model **and** prices are configured; every call reserves its maximum cost under a row lock, then settles to actual tokens | Accepted (M1) | Cost is always measurable; concurrent calls cannot exceed the cap |
+| ADR-019 | Host on Railway (project `company-brain`, auto-deploy from protected `main`) instead of Vercel | Accepted (2026-12-09) | Railway is reachable and manageable from Claude Code sessions (API token) and deploys from GitHub on merge |
 
 Details and rationale: `docs/M0-PLAN.md` §2.

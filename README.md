@@ -7,7 +7,7 @@ Docs: `docs/SPEC.md` (product contract) · `docs/M0-PLAN.md` (architecture) · `
 
 ## Stack
 
-One Next.js app (pages + API) · one Supabase project (Postgres, Auth) · Vercel hosting · optional single AI provider.
+One Next.js app (pages + API) · one Supabase project (Postgres, Auth) · Railway hosting · optional single AI provider.
 Runtime dependencies: `next`, `react`, `react-dom`, `@supabase/supabase-js`, `@supabase/ssr`, `zod`, `server-only`.
 
 ```
@@ -73,6 +73,41 @@ To enable, set `AI_PROVIDER`, `AI_BASE_URL` (OpenAI-compatible `/v1` endpoint), 
 E2E uses synthetic `@example.test` accounts with passwords (real users have none) and `/api/test-login`, which exists only when `E2E_TEST_LOGIN=true`. **Never set that in production.**
 In proxied environments run e2e with `NODE_USE_ENV_PROXY=1`; to reuse an installed Chromium set `PW_CHROMIUM_PATH`.
 
-## Deploying (Vercel)
+## Deploying (Railway)
 
-Import the repo at vercel.com/new, then set environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `BRAIN_SERVER_SECRET` (and AI variables if used). Add the Vercel URL to Supabase **Authentication → URL configuration → Site URL**. Commercial use requires Vercel Pro.
+Production runs on **Railway** and deploys from GitHub automatically.
+
+| | |
+|---|---|
+| Railway project | `company-brain` → environment `production` → service `Company_Brain` |
+| Source | GitHub `mohamedomar-create/Company_Brain`, branch **`main`** (Railpack builder, `pnpm build` / `pnpm start`) |
+| Public URL | https://companybrain-production-59e4053e.up.railway.app |
+| Database | Supabase project `Company_Brain` (`eqtdzyjujpyfremoojir`, eu-west-1) |
+
+Every merge into `main` triggers a new deploy. Changing a variable in Railway also redeploys.
+
+**Service variables** (Railway → `Company_Brain` → Variables). Type secret values there; never in chat or in the repo.
+
+| Variable | Kind | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | public | `https://eqtdzyjujpyfremoojir.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | public | `sb_publishable_…` from Supabase → Project Settings → API Keys |
+| `BRAIN_SERVER_SECRET` | **secret** | ≥ 24 chars; its SHA-256 must match `private.server_secret` (see Local setup step 3). Rotating it: set the new value in Railway **and** update the hash in Supabase |
+| `AI_FX_EGP_PER_USD`, `AI_MAX_OUTPUT_TOKENS`, `AI_TIMEOUT_MS` | config | defaults `54`, `500`, `20000` |
+| `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_PRICE_INPUT_USD_PER_M`, `AI_PRICE_OUTPUT_USD_PER_M`, `AI_PRICE_VERSION` | config | only when AI is enabled |
+| `AI_API_KEY` | **secret** | only when AI is enabled |
+
+`NEXT_PUBLIC_*` values are built into the browser bundle, so a change to them needs a redeploy (Railway does this automatically). `E2E_TEST_LOGIN` must **not** be set on Railway.
+
+If a required variable is missing, the app shows a setup page listing it instead of failing with a 500.
+
+**Supabase side:** Authentication → URL Configuration → **Site URL** = the Railway URL above.
+
+**New Railway project from scratch** (e.g. a staging copy): Railway → New Project → Deploy from GitHub repo → pick this repo and branch → add the variables above → Settings → Networking → Generate Domain → put that URL in the Supabase Site URL.
+
+## Development workflow
+
+- `main` is protected (GitHub ruleset `protect-main`): no direct pushes, no force pushes, no deletion. Changes arrive through a **pull request** (0 approvals required).
+- Work happens on a feature branch (Claude Code sessions use `claude/...`), then a pull request into `main` → merge → Railway deploys.
+- Database changes: add a new file in `supabase/migrations/` and apply it to Supabase in the same change. Note: the first migration is recorded in Supabase as version `20261208220222_foundation` while the repo file is `20261208000001_foundation.sql`; align them before using `supabase db push`.
+- Local development (`.env.local`) currently points at the same Supabase project as production. Use a separate staging project or Supabase branch before real staff data is in it.
