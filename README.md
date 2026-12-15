@@ -109,5 +109,5 @@ If a required variable is missing, the app shows a setup page listing it instead
 
 - `main` is protected (GitHub ruleset `protect-main`): no direct pushes, no force pushes, no deletion. Changes arrive through a **pull request** (0 approvals required).
 - Work happens on a feature branch (Claude Code sessions use `claude/...`), then a pull request into `main` → merge → Railway deploys.
-- Database changes: add a new file in `supabase/migrations/` and apply it to Supabase in the same change. Note: the first migration is recorded in Supabase as version `20261208220222_foundation` while the repo file is `20261208000001_foundation.sql`; align them before using `supabase db push`.
+- Database changes: add a new file `supabase/migrations/<timestamp>_<name>.sql` and apply it to Supabase in the same change. The file's timestamp must equal the version Supabase records (`supabase_migrations.schema_migrations`), so `supabase db push` and the migration list stay in sync. Applying through the Supabase connector records its own timestamp: rename the file to that version afterwards.
 - Local development (`.env.local`) currently points at the same Supabase project as production. Use a separate staging project or Supabase branch before real staff data is in it.

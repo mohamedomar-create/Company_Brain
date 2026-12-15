@@ -12,7 +12,7 @@
 ## M1 — what was built
 
 - Next.js 16 app (RTL Arabic default, English switch, installable manifest), three screens: login (email code), chat, settings (admin).
-- Supabase migration `20261208000001_foundation.sql`: workspaces, memberships, invitations, conversations, messages, knowledge_items (drafts), events (append-only), ai_budget, ai_usage. RLS read-only for clients; every write is a checked database function.
+- Supabase migration `20261208220222_foundation.sql` (renamed from `20261208000001_…` on 2026-12-15 to match the version recorded in Supabase): workspaces, memberships, invitations, conversations, messages, knowledge_items (drafts), events (append-only), ai_budget, ai_usage. RLS read-only for clients; every write is a checked database function.
 - Invite-only accounts (trigger on `auth.users`); admin invites/deactivates members in Settings.
 - Chat: idempotent send (client key), reload-safe, offline/failed messages kept locally with Retry, deterministic commands (`سجل معلومة: …` / `note: …`, help, quick actions).
 - AI adapter (OpenAI-compatible, JSON-schema output), one allowlisted interpretation call, monthly budget reserve → settle with actual tokens, manual mode when no key.
