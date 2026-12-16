@@ -44,12 +44,12 @@ Not run: e2e and the new screens in a browser (local tests use plain Postgres, n
 ## M3 manual test walkthrough (owner, after the migration is applied)
 
 1. **الإعدادات → العملاء والمنتجات**: add customer `مستشفى النيل` (other names: `النيل`) and product `BiPAP`.
-2. Chat: `فرصة: مستشفى النيل محتاجة ١٠ أجهزة BiPAP، وهتابع معاهم يوم الخميس` → reply with an opportunity card (quantity 10, no value) and a task card dated Thursday 17 Dec.
+2. Chat: `فرصة: مستشفى النيل محتاجة ١٠ أجهزة BiPAP، وهتابع معاهم يوم الخميس` → reply with an opportunity card (quantity 10, no value) and a task card with the coming Thursday's date.
 3. Chat: `مش ١٠ أجهزة، هما ٦` → "عدلت الكمية … من 10 لـ 6".
 4. Chat: `فرصة: مستشفى الشفا محتاجة ٣ أجهزة أكسجين` → "لأنهي عميل؟" → type `مستشفى الشفا` → new customer + opportunity.
 5. Chat: `مستشفى النيل محتاجة ١٠ أجهزة BiPAP وعرض سعر الخميس` (no prefix) → buttons → **سجلها فرصة**.
 6. Chat: `فكرني أبعت العرض بكرة`, then `مهامي` → summary with "النهارده / متأخرة / من غير ميعاد".
-7. **شغلي**: tap **ابدأ** then **خلصت** on a task; move an opportunity to **عرض سعر** (asks for the next action first), then to **اتكسبت** with an outcome (asks to confirm).
+7. **شغلي**: tap **ابدأ** then **خلصت** on a task; move the BiPAP opportunity to **عرض سعر** (allowed: its follow-up is the next action), then to **اتكسبت** with an outcome (asks to confirm).
 8. **متابعة الشغل**: pipeline shows totals per currency and "without a value" counts.
 
 ## M2 — what was built
