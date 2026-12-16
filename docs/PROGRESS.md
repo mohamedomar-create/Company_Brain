@@ -4,10 +4,45 @@
 |---|---|---|
 | M0 Plan | Approved 2026-12-08 (A–F accepted) | `docs/M0-PLAN.md` |
 | M1 Chat + foundation | **Approved 2026-12-16** (owner tested on phone, production) | See below |
-| M2 Knowledge memory | Not started | |
+| M2 Knowledge memory | Built 2026-12-16 — migration applied, waiting for owner test | See below |
 | M3 Work engine | Not started | |
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
+
+## M2 — what was built
+
+- Migration `20261216130048_knowledge_memory.sql`, applied to Supabase on 2026-12-16 (checked after applying: the 26 existing notes are indexed, the search function runs, and anonymous users can't call it):
+  - Arabic/English search normalization (`private.normalize_search`, `private.search_terms`), `pg_trgm` index, `search_knowledge()` (current versions only, own drafts + published, ≤5 results, abstains when most terms don't match).
+  - Corrections as new versions (`correct_knowledge`, `knowledge_history`), review (`review_knowledge`: publish, verify/unverify, approve policy, archive). Every change writes an event.
+  - Capture rules: employee notes = private drafts; admin notes = published; policies stay drafts until an admin approves.
+- Chat: questions are searched first. Found → answer from those records only, with source cards (title, date, draft/verified) linking to the record. Nothing found → "مفيش معلومة مسجلة عن ده". New commands `ابحث: …` / `search: …` and `سجل سياسة: …` / `policy: …`.
+- With an AI provider (none yet): a question may get a short written answer from at most 5 snippets; the model must cite only those; otherwise the plain source list is shown. No chat history is sent.
+- New screen **المعلومات / Knowledge**: search, recent items, admin review list, item page with badges, history and correction form, admin buttons.
+
+## M2 gate — actual results (2026-12-16, local only)
+
+| Gate item | Evidence | Result |
+|---|---|---|
+| Answer a known question with a real authorized source | DB: search returns published + own drafts with author; unit: Brain answers with source cards, AI answer keeps only cited sources | ✅ local · ⏳ on Supabase after migration |
+| Abstain on missing info | Benchmark 11/11 unanswerable questions abstain; unit: no hits → abstain, no AI call | ✅ |
+| Reject cross-tenant retrieval | DB: other workspace's items never returned, correction/review across workspaces → not_found | ✅ |
+| Correction reflected in answer | DB: after correction search returns the new version, never the old; history shows both | ✅ |
+| No whole-history prompt | Unit: answer prompt holds the question + ≤5 snippets (600 chars), no ids, no history | ✅ |
+| Retrieval benchmark before vectors | `tests/benchmark/knowledge-retrieval.json` (20 synthetic notes, 40 questions): recall@5 96% (26/27), top-1 93%, abstention 100% (11/11), cross-language 0/2 | ✅ keyword kept (ADR-020) |
+
+Test counts: unit 57/57 · DB 44/44 (incl. benchmark) · lint clean · typecheck clean · build OK · check:secrets OK.
+Mutation check: removing the draft filter in search, the "forbidden" checks, or the "superseded" update made 1, 4 and 2 DB tests fail.
+Not run: e2e (needs `E2E_PASSWORD` for the synthetic users, not available in this session) and the Knowledge screen in a browser (local tests use plain Postgres, not a full Supabase stack). Both can run now that the migration is applied.
+
+## M2 manual test walkthrough (owner, after the migration is applied)
+
+1. Chat: `سجل معلومة: مستشفى النيل بتدفع بعد ٦٠ يوم` → "سجلت المعلومة ونشرتها للشركة" (you are admin, so it is published).
+2. Ask `مستشفى النيل بتدفع بعد قد إيه؟` → the note is shown under **المصادر**; tap it → Knowledge page.
+3. Ask `سعر جهاز الرنين كام؟` → "مفيش معلومة مسجلة عن ده".
+4. On the item page: **تصحيح المعلومة** → change 60 to 90 → save. Ask the question again → only the 90-day version appears. Open **سجل التعديلات** → both versions.
+5. Tap **تأكيد** → badge "مؤكدة".
+6. `سجل سياسة: أقصى خصم ٧٪` → "مش هتتطبق غير لما الأدمن يعتمدها". Open it from **المعلومات** → **اعتماد السياسة** → "سياسة معتمدة".
+7. Optional, with a second (employee) account: their notes stay drafts, invisible to others until you publish them from **مستنية مراجعة**.
 
 ## M1 — what was built
 
@@ -62,6 +97,7 @@ Fixed on the way:
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.
 - Built-in Supabase email is rate-limited (about 2 emails/hour; hit during the owner test): custom SMTP (Microsoft 365) is needed before inviting staff.
-- Same fact sent twice in separate messages creates two drafts; duplicate/correction handling is M2.
-- Chat context = current message only (no history yet); M2 adds bounded retrieval.
+- Same fact sent twice in separate messages still creates two notes (exact retries are deduplicated); corrections are done on the Knowledge page.
+- Chat context = current message only. Questions phrased in one language don't find notes written in the other unless an AI provider is on.
+- Correcting a fact by chat (`مش ١٠، هما ٦`) is not built: it needs the record resolution of M3.
 - Rate limiting, push notifications, media: later milestones per spec.

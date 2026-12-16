@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { KnowledgeHit } from "@/lib/knowledge/types";
+
+const ai = vi.hoisted(() => ({ on: false, interpret: vi.fn(), answer: vi.fn() }));
+vi.mock("@/lib/ai/config", () => ({ aiConfig: () => (ai.on ? { model: "m" } : null) }));
+vi.mock("@/lib/ai/interpret", () => ({ interpret: ai.interpret }));
+vi.mock("@/lib/ai/answer", () => ({ answer: ai.answer }));
+
+const { handleMessage } = await import("@/lib/brain");
+
+const hit = (n: number, over: Partial<KnowledgeHit> = {}): KnowledgeHit => ({
+  id: `id-${n}`, title: `مستشفى ${n}`, content: `محتوى ${n}`, kind: "observation", status: "published",
+  verification: "unverified", observed_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z",
+  corrected: false, author_name: "A", ...over,
+});
+
+function fakeSb(results: { search?: KnowledgeHit[] | null; save?: Record<string, unknown> } = {}) {
+  const calls: { fn: string; args: Record<string, unknown> }[] = [];
+  const sb = {
+    rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
+      calls.push({ fn, args });
+      if (fn === "search_knowledge") return results.search === null ? { data: null, error: { message: "x" } } : { data: results.search ?? [], error: null };
+      if (fn === "save_knowledge_draft") return { data: results.save ?? { id: "n1", title: args.p_title, status: "draft", kind: args.p_kind, duplicate: false }, error: null };
+      return { data: null, error: { message: "unexpected" } };
+    }),
+  } as unknown as SupabaseClient;
+  return { sb, calls };
+}
+const ctx = { workspaceId: "w", userId: "u", uiLang: "ar" as const };
+
+beforeEach(() => { ai.on = false; ai.interpret.mockReset(); ai.answer.mockReset(); });
+
+describe("manual mode (no AI provider)", () => {
+  it("answers a question from permitted sources with source cards", async () => {
+    const { sb, calls } = fakeSb({ search: [hit(1, { status: "draft" })] });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
+    expect(calls.map((c) => c.fn)).toEqual(["search_knowledge"]);
+    expect(out.content).toContain("محتوى 1");
+    expect(out.content).toContain("مسودة");
+    expect(out.meta.cards).toEqual([expect.objectContaining({ type: "knowledge_source", id: "id-1" })]);
+    expect(ai.interpret).not.toHaveBeenCalled();
+  });
+
+  it("abstains when nothing is recorded", async () => {
+    const { sb } = fakeSb({ search: [] });
+    const out = await handleMessage(sb, ctx, "m1", "سعر جهاز الرنين كام؟");
+    expect(out.content).toContain("مفيش معلومة مسجلة");
+    expect(out.meta.cards).toBeUndefined();
+  });
+
+  it("search command lists results without AI", async () => {
+    const { sb, calls } = fakeSb({ search: [hit(1), hit(2)] });
+    const out = await handleMessage(sb, { ...ctx, uiLang: "en" }, "m1", "search: Nile");
+    expect(calls[0]).toEqual({ fn: "search_knowledge", args: { p_query: "Nile", p_limit: 5 } });
+    expect(out.meta.cards).toHaveLength(2);
+  });
+
+  it("reports a failed search as retryable", async () => {
+    const { sb } = fakeSb({ search: null });
+    const out = await handleMessage(sb, ctx, "m1", "إيه خبرتنا مع المورد ده؟");
+    expect(out).toMatchObject({ status: "failed", meta: { retry: true } });
+  });
+
+  it("saves policy drafts and says they need approval", async () => {
+    const { sb, calls } = fakeSb();
+    const out = await handleMessage(sb, ctx, "m1", "سجل سياسة: الخصم الأقصى ٧٪");
+    expect(calls[0].args.p_kind).toBe("policy_draft");
+    expect(out.content).toContain("يعتمدها");
+  });
+
+  it("tells an admin the note was published", async () => {
+    const { sb } = fakeSb({ save: { id: "n1", title: "t", status: "published", kind: "observation", duplicate: false } });
+    const out = await handleMessage(sb, ctx, "m1", "سجل معلومة: مستشفى النيل بتدفع بعد ٦٠ يوم");
+    expect(out.content).toContain("نشرتها");
+  });
+});
+
+describe("AI mode", () => {
+  beforeEach(() => { ai.on = true; });
+
+  it("answers with only the cited sources", async () => {
+    const { sb } = fakeSb({ search: [hit(1), hit(2)] });
+    ai.answer.mockResolvedValue({ ok: true, value: { found: true, text: "بتدفع بعد ٦٠ يوم.", cited: [hit(2)] } });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
+    expect(out.content).toBe("بتدفع بعد ٦٠ يوم.");
+    expect(out.meta.cards).toEqual([expect.objectContaining({ id: "id-2" })]);
+    expect(ai.interpret).not.toHaveBeenCalled();
+  });
+
+  it("abstains when the model finds no answer in the sources", async () => {
+    const { sb } = fakeSb({ search: [hit(1)] });
+    ai.answer.mockResolvedValue({ ok: true, value: { found: false, text: "x", cited: [] } });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
+    expect(out.content).toContain("مفيش معلومة مسجلة");
+  });
+
+  it("falls back to the source list when the answer call fails", async () => {
+    const { sb } = fakeSb({ search: [hit(1)] });
+    ai.answer.mockResolvedValue({ ok: false, reason: "error" });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
+    expect(out.content).toContain("محتوى 1");
+    expect(out.status).toBe("done");
+  });
+
+  it("uses the model's search query when the literal question finds nothing", async () => {
+    const { sb, calls } = fakeSb({ search: [] });
+    ai.interpret.mockResolvedValue({ ok: true, value: { intent: "knowledge.question", search_query: "Nile Hospital payment", note_title: null, note_content: null, reply: "." } });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع امتى؟");
+    expect(calls.map((c) => c.args.p_query)).toEqual(["مستشفى النيل بتدفع امتى؟", "Nile Hospital payment"]);
+    expect(out.content).toContain("مفيش معلومة مسجلة");
+    expect(ai.answer).not.toHaveBeenCalled();
+  });
+});

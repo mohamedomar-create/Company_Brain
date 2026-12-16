@@ -1,9 +1,13 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Dict } from "@/lib/i18n";
 
-type Card = { type: string; id?: string; title?: string; reason?: string };
+type Card = {
+  type: string; id?: string; title?: string; reason?: string; date?: string;
+  kind?: string; status?: string; verification?: string;
+};
 export type ChatMessage = {
   id: string;
   author: "user" | "brain" | "system";
@@ -92,8 +96,26 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
             data-testid={`msg-${m.author}`}>
             {m.content}
             {m.meta?.cards?.filter((c) => c.type === "knowledge_draft").map((c) => (
-              <div key={c.id} className="card">📝 {d.draftSaved}: <b>{c.title}</b></div>
+              <div key={c.id} className="card">
+                📝 {c.status === "published" ? d.kStatus.published : d.draftSaved}:{" "}
+                <Link href={`/knowledge?item=${c.id}`}><b>{c.title}</b></Link>
+              </div>
             ))}
+            {m.meta?.cards?.some((c) => c.type === "knowledge_source") && (
+              <div className="sources" data-testid="sources">
+                <span className="muted">{d.kSources}</span>
+                {m.meta.cards.filter((c) => c.type === "knowledge_source").map((c) => (
+                  <Link key={c.id} className="card source" href={`/knowledge?item=${c.id}`}>
+                    <b>{c.title}</b>
+                    <span className="muted">
+                      {" "}· {c.date}
+                      {c.status === "draft" && ` · ${d.kStatus.draft}`}
+                      {c.status === "published" && ` · ${d.kVerification[c.verification === "verified" ? "verified" : "unverified"]}`}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
             {m.author === "user" && m.local === "sending" && <span className="state">{d.sending}</span>}
             {m.author === "user" && !m.local && m.status === "processing" && <span className="state">{d.processing}</span>}
             {lastUserFailed(m) && (
