@@ -191,6 +191,52 @@ describe("lists and corrections", () => {
   });
 });
 
+describe("without the AI: offer, never guess", () => {
+  const off = () => ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
+  function offWorld(dir: unknown[] = []) {
+    const w = world(dir);
+    const rpc = w.sb.rpc as unknown as ReturnType<typeof vi.fn>;
+    const base = rpc.getMockImplementation() as (fn: string, args: Record<string, unknown>) => Promise<unknown>;
+    rpc.mockImplementation(async (fn: string, args: Record<string, unknown>) =>
+      fn === "search_knowledge" ? (w.calls.push({ fn, args }), { data: [], error: null })
+      : fn === "save_knowledge_draft" ? (w.calls.push({ fn, args }), { data: { id: "n1", title: args.p_title, status: "draft", kind: "observation", duplicate: false }, error: null })
+      : base(fn, args));
+    return w;
+  }
+
+  it("asks what to record for the spec's example message, then records the opportunity + follow-up once", async () => {
+    off();
+    const w = offWorld([NILE, BIPAP]);
+    const q = await handleMessage(w.sb, ctx, "m1", "مستشفى النيل محتاجة ١٠ أجهزة BiPAP وعرض سعر الخميس");
+    const card = q.meta.cards![0] as { pending_id: string; options: { value: string }[] };
+    expect(card.options.map((o) => o.value)).toEqual(["rec:opp", "rec:task", "rec:note", "rec:no"]);
+    expect(w.fn()).not.toContain("create_opportunity");
+    await handleMessage(w.sb, ctx, "m2", "سجلها فرصة", { pendingId: card.pending_id, value: "rec:opp" });
+    await handleMessage(w.sb, ctx, "m3", "سجلها فرصة", { pendingId: card.pending_id, value: "rec:opp" }); // double tap
+    const creates = w.calls.filter((c) => c.fn === "create_opportunity");
+    expect(creates).toHaveLength(1);
+    expect(creates[0].args).toMatchObject({
+      p_source_message_id: "m1", p_account_id: "acc-nile", p_quantity: 10, p_value: null,
+      p_description: "مستشفى النيل محتاجة ١٠ أجهزة BiPAP", p_followup_title: "عرض سعر", p_followup_due: "2026-12-17",
+    });
+  });
+
+  it("can save it as a note, or record nothing", async () => {
+    off();
+    const w = offWorld([NILE]);
+    const q = await handleMessage(w.sb, ctx, "m1", "مستشفى النيل بتدفع بعد ٦٠ يوم");
+    const pid = (q.meta.cards![0] as { pending_id: string }).pending_id;
+    const out = await handleMessage(w.sb, ctx, "m2", "سجلها معلومة", { pendingId: pid, value: "rec:note" });
+    expect(w.calls.find((c) => c.fn === "save_knowledge_draft")!.args).toMatchObject({ p_source_message_id: "m1", p_content: "مستشفى النيل بتدفع بعد ٦٠ يوم" });
+    expect(out.meta.cards?.[0]).toMatchObject({ type: "knowledge_draft" });
+    const w2 = offWorld([NILE]);
+    const q2 = await handleMessage(w2.sb, ctx, "m1", "مستشفى النيل بتدفع بعد ٦٠ يوم");
+    const no = await handleMessage(w2.sb, ctx, "m2", "لا", { pendingId: (q2.meta.cards![0] as { pending_id: string }).pending_id, value: "rec:no" });
+    expect(no.content).toContain("مش هسجل");
+    expect(w2.fn().filter((f) => f.startsWith("create_") && f !== "create_pending")).toEqual([]);
+  });
+});
+
 describe("AI hints are grounded in the message", () => {
   beforeEach(() => { ai.on = true; });
   const interp = (work: Record<string, unknown>, intent = "opportunity.create") => ({

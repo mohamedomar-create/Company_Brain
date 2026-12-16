@@ -10,6 +10,12 @@ export const money = (m: Money | { value: number | null; currency: string | null
 export const W = {
   ar: {
     failed: "ماقدرتش أسجل ده دلوقتي. جرب تاني.",
+    offer: "المساعد الذكي مش متاح دلوقتي. أسجل الرسالة دي إزاي؟",
+    recordOpp: "سجلها فرصة",
+    recordTask: "سجلها مهمة",
+    recordNote: "سجلها معلومة",
+    recordNo: "لا، شكراً",
+    recordSkipped: "تمام، مش هسجل حاجة.",
     newAccount: (n: string) => `عميل جديد: ${n}`,
     whichAccountName: "الفرصة دي لأنهي عميل؟ اكتب اسم العميل.",
     whichAccount: "أنهي عميل تقصد؟",
@@ -47,6 +53,12 @@ export const W = {
   },
   en: {
     failed: "I couldn't record that right now. Please try again.",
+    offer: "The AI assistant is unavailable right now. How should I record this message?",
+    recordOpp: "As an opportunity",
+    recordTask: "As a task",
+    recordNote: "As a note",
+    recordNo: "No, thanks",
+    recordSkipped: "OK, nothing recorded.",
     newAccount: (n: string) => `New customer: ${n}`,
     whichAccountName: "Which customer is this opportunity for? Type the customer's name.",
     whichAccount: "Which customer do you mean?",

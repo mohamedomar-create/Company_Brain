@@ -10,8 +10,8 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit, SourceCard } from "@/lib/knowledge/types";
 import { parseWorkCommand } from "@/lib/domain/work";
 import {
-  answerFor, correctQuantity, draftOpportunity, draftTask, finishOpportunity, finishTask, listWork, openPending, resume,
-  type WorkCard,
+  answerFor, correctQuantity, draftOpportunity, draftTask, finishOpportunity, finishTask, listWork, offerRecord, openPending,
+  resume, type Hooks, type WorkCard,
 } from "@/lib/work/engine";
 import { groundedMoney, groundedQuantity, mentioned } from "@/lib/work/ground";
 
@@ -124,12 +124,13 @@ export async function handleMessage(
 ): Promise<BrainOutput> {
   const lang = replyLang(text, ctx.uiLang);
   const s = T[lang];
+  const hooks: Hooks<BrainOutput> = { note: (msgId, body, l) => saveNote(sb, msgId, noteTitle(body), body, "observation", l, false) };
 
   // 0. A tapped clarification button: only an offered option of the user's own open question counts.
   if (choice) {
     const p = await openPending(sb);
     const value = p && p.id === choice.pendingId ? answerFor(p.payload, "", choice.value) : null;
-    const out = value ? await resume(sb, ctx, p!.id, value) : null;
+    const out = value ? await resume(sb, ctx, p!.id, value, hooks) : null;
     return out ?? { status: "done", content: T[ctx.uiLang].expired, meta: {} };
   }
 
@@ -156,7 +157,7 @@ export async function handleMessage(
   if (text.length <= 120) {
     const p = await openPending(sb);
     const value = p ? answerFor(p.payload, text) : null;
-    const out = value ? await resume(sb, ctx, p!.id, value) : null;
+    const out = value ? await resume(sb, ctx, p!.id, value, hooks) : null;
     if (out) return out;
   }
 
@@ -177,6 +178,9 @@ export async function handleMessage(
     const hits = text.length <= 200 ? await searchKnowledge(sb, text) : null;
     if (hits?.length) return listSources(hits, lang);
     if (hits && text.trim().split(/\s+/).length <= 3) return abstain(lang); // a lookup word, not a statement
+    // Looks like work (customer, quantity, price, date)? Ask what to record instead of guessing.
+    const offer = await offerRecord(sb, messageId, text, lang);
+    if (offer) return offer;
     const content = r.reason === "off" ? s.off : r.reason === "budget" ? s.budget : s.error;
     return {
       status: r.reason === "error" ? "failed" : "done",

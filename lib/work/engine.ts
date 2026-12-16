@@ -36,7 +36,10 @@ export type TaskDraft = { messageId: string; key: string; title: string; due: st
 export type Pending =
   | { op: "opportunity"; need: "account" | "account_name" | "date"; draft: OppDraft; options?: { value: string; label: string }[]; lang: Lang }
   | { op: "task"; need: "date"; draft: TaskDraft; options?: { value: string; label: string }[]; lang: Lang }
-  | { op: "correct_quantity"; need: "opportunity"; to: number; messageId: string; options: { value: string; label: string }[]; lang: Lang };
+  | { op: "correct_quantity"; need: "opportunity"; to: number; messageId: string; options: { value: string; label: string }[]; lang: Lang }
+  | { op: "offer"; need: "record"; text: string; messageId: string; options: { value: string; label: string }[]; lang: Lang };
+
+export type Hooks<T> = { note: (messageId: string, text: string, lang: Lang) => Promise<T> };
 
 const failed = (lang: Lang): WorkOutput => ({ status: "failed", content: W[lang].failed, meta: { retry: true } });
 const errCode = (e: { message?: string } | null) =>
@@ -264,6 +267,29 @@ export async function listWork(sb: SupabaseClient, ctx: Ctx, list: "my_tasks" | 
   };
 }
 
+// ───────────────────────── without the AI: offer, never guess ─────────────────────────
+
+/**
+ * No model available and the message looks like work (a known customer, a quantity, a price or a date):
+ * ask what to record, with buttons. Returns null when nothing in the message suggests a record.
+ */
+export async function offerRecord(sb: SupabaseClient, messageId: string, text: string, lang: Lang): Promise<WorkOutput | null> {
+  if (text.length > 1000) return null;
+  const hits = (await matchDirectory(sb, text)) ?? [];
+  const account = hits.some((h) => h.kind === "account");
+  const amount = parseQuantity(text) != null || parseMoney(text) != null;
+  const date = findDate(text, cairoToday()) != null;
+  if (!account && !amount && !date) return null;
+  const w = W[lang];
+  const options = [
+    ...(account || amount ? [{ value: "rec:opp", label: w.recordOpp }] : []),
+    ...(date ? [{ value: "rec:task", label: w.recordTask }] : []),
+    { value: "rec:note", label: w.recordNote },
+    { value: "rec:no", label: w.recordNo },
+  ];
+  return ask(sb, messageId, { op: "offer", need: "record", text, messageId, options, lang }, w.offer);
+}
+
 // ───────────────────────── clarifications ─────────────────────────
 
 async function ask(sb: SupabaseClient, messageId: string, pending: Pending, question: string): Promise<WorkOutput> {
@@ -309,12 +335,24 @@ export function answerFor(p: Pending, text: string, choice?: string): string | n
 }
 
 /** Apply an answer to a claimed clarification and continue. */
-export async function resume(sb: SupabaseClient, ctx: Ctx, pendingId: string, answer: string): Promise<WorkOutput | null> {
+export async function resume<T = WorkOutput>(
+  sb: SupabaseClient, ctx: Ctx, pendingId: string, answer: string, hooks?: Hooks<T>,
+): Promise<WorkOutput | T | null> {
   const { data, error } = await sb.rpc("claim_pending", { p_id: pendingId });
   if (error || !data) return null; // expired or already answered: handle the message normally
   const p = data.payload as Pending;
   const w = W[p.lang];
 
+  if (p.op === "offer") {
+    if (answer === "rec:no") return { status: "done", content: w.recordSkipped, meta: {} };
+    if (answer === "rec:note") return hooks ? hooks.note(p.messageId, p.text, p.lang) : null;
+    if (answer === "rec:task") return finishTask(sb, draftTask(p.messageId, "task", p.text), p.lang);
+    if (answer === "rec:opp") {
+      const d = await draftOpportunity(sb, p.messageId, "opp", p.text);
+      return d ? finishOpportunity(sb, ctx, d, p.lang) : failed(p.lang);
+    }
+    return null;
+  }
   if (p.op === "correct_quantity") {
     return answer.startsWith("opp:") ? applyQuantity(sb, answer.slice(4), p.to, p.messageId, p.lang) : null;
   }
