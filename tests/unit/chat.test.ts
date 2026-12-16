@@ -18,10 +18,10 @@ describe("parseCommand", () => {
     expect(parseCommand("I took a note of it")).toBeNull();
   });
 
-  it("recognises help and later-stage quick actions", () => {
+  it("recognises help; work lists are no longer 'later'", () => {
     expect(parseCommand("مساعدة؟")).toEqual({ type: "help" });
-    expect(parseCommand("مهامي النهارده")).toEqual({ type: "later", feature: "tasks" });
-    expect(parseCommand("My open opportunities")).toEqual({ type: "later", feature: "opportunities" });
+    expect(parseCommand("مهامي النهارده")).toBeNull();
+    expect(parseCommand("My open opportunities")).toBeNull();
   });
 });
 

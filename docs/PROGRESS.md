@@ -5,9 +5,52 @@
 | M0 Plan | Approved 2026-12-08 (A–F accepted) | `docs/M0-PLAN.md` |
 | M1 Chat + foundation | **Approved 2026-12-16** (owner tested on phone, production) | See below |
 | M2 Knowledge memory | **Approved 2026-12-16** (owner tested on phone, production) | See below |
-| M3 Work engine | Not started | |
+| M3 Work engine | **Built and deployed, waiting for owner test** | See below |
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
+
+## M3 — what was built
+
+- Migration `20261216210932_work_engine.sql`, applied to Supabase on 2026-12-16 (checked after applying: all 18 functions are identical to the tested ones by hash; the 5 new tables have RLS on, are read-only for members and closed to anonymous users):
+  - Directory: `accounts` (customers) and `products` with aliases; duplicate names (after Arabic normalization) return the existing entry. `match_directory()` finds names/aliases as whole words, longest first.
+  - `opportunities` (stage identified → qualified → quotation → negotiation → won/lost, value only with a currency, next action or a reason for none) and `tasks` (pending acknowledgment when assigned by a manager, open, in progress, done, cancelled; `due_on` null = unscheduled).
+  - `pending_actions`: one open clarification per user, claimed once.
+  - Every change is a function with explicit permission checks, optimistic versions and an event row; tables are read-only to the app (RLS: owner, same-department manager, admin).
+  - `pipeline_summary()`: open opportunities per stage and currency; unknown values counted, never summed.
+- Chat (no AI needed):
+  - `فرصة: مستشفى النيل محتاجة ١٠ أجهزة BiPAP، وهتابع معاهم يوم الخميس` → opportunity (quantity 10, value unknown) + follow-up task on Thursday's date.
+  - `مهمة: …` / `فكرني …` / `remind me …` → task; the date words are removed from the title and resolved in Cairo time. A weekday equal to today asks "today or next week?".
+  - Unknown or ambiguous customer → question with buttons (or type the name → new customer). Nothing is saved until answered.
+  - `مش ١٠ أجهزة، هما ٦` → corrects the opportunity shown in the last reply (or your only open one with that quantity; several → buttons).
+  - `مهامي`, `فرصي المفتوحة`, `مين عنده مهام متأخرة؟` → lists from the database (permissions apply).
+  - Free text without the AI (e.g. the spec's `مستشفى النيل محتاجة ١٠ أجهزة BiPAP وعرض سعر الخميس`): if it names a known customer or holds a quantity, price or date, buttons ask: opportunity / task / note / no.
+- With an AI provider (none yet): the model may propose an opportunity or task; the server keeps only names, numbers and date words that appear in the message, and asks when unsure.
+- New screens: **شغلي** (tasks grouped: waiting for acknowledgment, overdue, today, upcoming, no date; buttons acknowledge/start/done/cancel/reschedule; opportunities with stage moves and edits; add forms) and **متابعة الشغل** for managers/admins (pipeline per currency, overdue tasks, opportunities without update for 14 days or with a passed next-action date). Admin page: **العملاء والمنتجات**.
+
+## M3 gate — actual results (2026-12-16)
+
+| Gate item | Evidence | Result |
+|---|---|---|
+| One mixed Arabic message creates the intended records exactly once | DB: replaying `create_opportunity` 3× → 1 opportunity + 1 follow-up task. Unit: the spec message → 1 opportunity (value null) + Thursday task; a second tap → no second record | ✅ local · ⏳ on Supabase |
+| Ambiguous account produces a draft, nothing committed | Unit: unknown / two matching customers → `pending_actions` question with buttons, no `create_opportunity` call; forged or stale button → refused | ✅ |
+| Unauthorized actions blocked | DB: colleague / other workspace / anonymous cannot read or change; direct table writes denied; stale version, invalid stage moves, closing without outcome rejected | ✅ |
+| Unknown monetary values not zero | DB: value requires currency, null stays null; unit: price without currency → null; AI-proposed price not in the message → dropped | ✅ |
+| Totals accurate | DB: `pipeline_summary` = 350,000.50 EGP · 2,000.00 USD · 2 without value (exact fixture) | ✅ |
+| Correction keeps history | DB: quantity 10 → 6 writes an event with before/after; unit: `مش ١٠ أجهزة، هما ٦` updates the shown opportunity with its version | ✅ |
+
+Test counts: unit 126/126 · DB 64/64 · lint clean · typecheck clean · build OK · check:secrets OK.
+Not run: e2e and the new screens in a browser (local tests use plain Postgres, not a full Supabase stack; no `E2E_PASSWORD` in this session). The natural-language path is tested only with a mocked model (no AI provider is configured).
+
+## M3 manual test walkthrough (owner, after the migration is applied)
+
+1. **الإعدادات → العملاء والمنتجات**: add customer `مستشفى النيل` (other names: `النيل`) and product `BiPAP`.
+2. Chat: `فرصة: مستشفى النيل محتاجة ١٠ أجهزة BiPAP، وهتابع معاهم يوم الخميس` → reply with an opportunity card (quantity 10, no value) and a task card with the coming Thursday's date.
+3. Chat: `مش ١٠ أجهزة، هما ٦` → "عدلت الكمية … من 10 لـ 6".
+4. Chat: `فرصة: مستشفى الشفا محتاجة ٣ أجهزة أكسجين` → "لأنهي عميل؟" → type `مستشفى الشفا` → new customer + opportunity.
+5. Chat: `مستشفى النيل محتاجة ١٠ أجهزة BiPAP وعرض سعر الخميس` (no prefix) → buttons → **سجلها فرصة**.
+6. Chat: `فكرني أبعت العرض بكرة`, then `مهامي` → summary with "النهارده / متأخرة / من غير ميعاد".
+7. **شغلي**: tap **ابدأ** then **خلصت** on a task; move the BiPAP opportunity to **عرض سعر** (allowed: its follow-up is the next action), then to **اتكسبت** with an outcome (asks to confirm).
+8. **متابعة الشغل**: pipeline shows totals per currency and "without a value" counts.
 
 ## M2 — what was built
 

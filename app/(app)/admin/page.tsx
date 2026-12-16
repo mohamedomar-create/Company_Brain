@@ -1,22 +1,25 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
+import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { InviteForm } from "./invite-form";
-import { revokeInvitation, setMemberActive } from "./actions";
+import { revokeInvitation, saveDirectoryEntry, setMemberActive } from "./actions";
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const member = await currentMember();
   if (member?.role !== "admin") redirect("/chat");
   const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
   const d = t(lang);
   const sb = await supabaseServer();
 
-  const [members, invites, budget, usage] = await Promise.all([
+  const dirResult = (await searchParams).dir;
+  const [members, invites, budget, usage, accounts, products] = await Promise.all([
     sb.from("memberships").select("user_id, display_name, role, department, active").order("display_name"),
     sb.from("invitations").select("id, email, display_name, role").is("accepted_at", null).is("revoked_at", null),
     sb.from("ai_budget").select("cap_egp, reserved_egp, spent_egp, month").order("month", { ascending: false }).limit(1).maybeSingle(),
     sb.from("ai_usage").select("status, month").order("created_at", { ascending: false }).limit(5000),
+    sb.from("accounts").select("id, name, aliases, location").order("name").limit(1000),
+    sb.from("products").select("id, name, aliases, active").order("name").limit(1000),
   ]);
   const month = budget.data?.month;
   const monthUsage = (usage.data ?? []).filter((u) => u.month === month);
@@ -84,6 +87,60 @@ export default async function AdminPage() {
           ))}
         </ul>
       </section>
+      <section className="panel" id="directory">
+        <h2>{d.w.directory}</h2>
+        {dirResult === "ok" && <p className="flash" role="status">{d.saved}</p>}
+        {dirResult === "exists" && <p className="flash" role="status">{d.w.duplicate}</p>}
+        {(dirResult === "invalid" || dirResult === "failed") && <p className="flash error" role="alert">{d.w.errors[dirResult]}</p>}
+        <h3>{d.w.accounts} ({accounts.data?.length ?? 0})</h3>
+        <ul className="rows">
+          {(accounts.data ?? []).map((a) => (
+            <li key={a.id}>
+              <details className="grow">
+                <summary>{a.name}{a.aliases?.length ? ` (${a.aliases.join("، ")})` : ""}{a.location ? ` · ${a.location}` : ""}</summary>
+                <DirForm kind="account" d={d} entry={{ id: a.id, name: a.name, aliases: a.aliases, location: a.location }} />
+              </details>
+            </li>
+          ))}
+        </ul>
+        <details><summary>+ {d.w.addAccount}</summary><DirForm kind="account" d={d} /></details>
+        <h3>{d.w.products} ({products.data?.length ?? 0})</h3>
+        <ul className="rows">
+          {(products.data ?? []).map((p) => (
+            <li key={p.id}>
+              <details className="grow">
+                <summary>{p.name}{p.aliases?.length ? ` (${p.aliases.join("، ")})` : ""}{p.active ? "" : ` · ${d.inactive}`}</summary>
+                <DirForm kind="product" d={d} entry={{ id: p.id, name: p.name, aliases: p.aliases, active: p.active }} />
+              </details>
+            </li>
+          ))}
+        </ul>
+        <details><summary>+ {d.w.addProduct}</summary><DirForm kind="product" d={d} /></details>
+      </section>
     </main>
   );
 }
+
+function DirForm({ kind, d, entry }: {
+  kind: "account" | "product"; d: Dict;
+  entry?: { id: string; name: string; aliases: string[] | null; location?: string | null; active?: boolean };
+}) {
+  return (
+    <form action={saveDirectoryEntry} className="form-grid">
+      <input type="hidden" name="kind" value={kind} />
+      <input type="hidden" name="id" value={entry?.id ?? ""} />
+      <label>{d.name}<input className="input" name="name" required maxLength={200} defaultValue={entry?.name} dir="auto" /></label>
+      <label>{d.w.aliases}<input className="input" name="aliases" maxLength={2000} defaultValue={entry?.aliases?.join(", ")} dir="auto" /></label>
+      {kind === "account"
+        ? <label>{d.w.location}<input className="input" name="location" maxLength={200} defaultValue={entry?.location ?? ""} dir="auto" /></label>
+        : entry && (
+          <label>
+            <input type="hidden" name="activeField" value="1" />
+            <input type="checkbox" name="active" defaultChecked={entry.active} /> {d.w.activeProduct}
+          </label>
+        )}
+      <button className="btn small">{entry ? d.w.save : d.w.create}</button>
+    </form>
+  );
+}
+

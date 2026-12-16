@@ -24,6 +24,13 @@ function fakeSb(results: { search?: KnowledgeHit[] | null; save?: Record<string,
       if (fn === "save_knowledge_draft") return { data: results.save ?? { id: "n1", title: args.p_title, status: "draft", kind: args.p_kind, duplicate: false }, error: null };
       return { data: null, error: { message: "unexpected" } };
     }),
+    // No open clarification: every table read returns no rows.
+    from: () => {
+      const b: Record<string, unknown> = {};
+      for (const op of ["select", "eq", "gt", "order", "limit"]) b[op] = () => b;
+      b.maybeSingle = async () => ({ data: null, error: null });
+      return b;
+    },
   } as unknown as SupabaseClient;
   return { sb, calls };
 }
@@ -80,7 +87,7 @@ describe("manual mode (no AI provider)", () => {
   it("keeps the AI-unavailable message for statements that match nothing", async () => {
     const { sb } = fakeSb({ search: [] });
     ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
-    const out = await handleMessage(sb, ctx, "m1", "مستشفى عين شمس محتاجة ١٠ أجهزة");
+    const out = await handleMessage(sb, ctx, "m1", "العميل كان مبسوط جداً من الزيارة");
     expect(out.meta.cards).toEqual([{ type: "ai_unavailable", reason: "off" }]);
   });
 

@@ -27,7 +27,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <span className="title">{d.appName}</span>
         <NavLinks links={[
           { href: "/chat", label: d.navChat },
+          { href: "/work", label: d.navWork },
           { href: "/knowledge", label: d.navKnowledge },
+          ...(member.role !== "employee" ? [{ href: "/manage", label: d.navManage }] : []),
           ...(member.role === "admin" ? [{ href: "/admin", label: d.navAdmin }] : []),
         ]} />
         <form action={setLanguage}>
