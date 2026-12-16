@@ -57,7 +57,7 @@ scripts/        secret scan, mock AI provider (tests only)
 
 ## AI (optional)
 
-Without `AI_API_KEY` the app runs in **manual mode**: "سجل معلومة: …" / "note: …" saves a draft note; other AI features say they are unavailable.
+Without `AI_API_KEY` the app runs in **manual mode**: "سجل معلومة: …" / "note: …" saves a note, questions and "ابحث: …" / "search: …" list matching saved knowledge (or say nothing is recorded); other AI features say they are unavailable.
 To enable, set `AI_PROVIDER`, `AI_BASE_URL` (OpenAI-compatible `/v1` endpoint), `AI_API_KEY`, `AI_MODEL` and **both** prices (USD per million tokens). Missing prices = AI stays off, so cost can always be tracked. Each call reserves budget first (`ai_budget`, monthly cap from `workspaces.settings.ai_monthly_cap_egp`), then records actual tokens and cost in `ai_usage`.
 
 ## Testing
@@ -65,7 +65,7 @@ To enable, set `AI_PROVIDER`, `AI_BASE_URL` (OpenAI-compatible `/v1` endpoint), 
 | Command | What | Needs |
 |---|---|---|
 | `pnpm test` | unit tests | nothing |
-| `pnpm test:db` | RLS, idempotency, invitations, budget ledger | local PostgreSQL (default `postgresql://postgres@127.0.0.1:54329/postgres`, override `TEST_DATABASE_ADMIN_URL`) |
+| `pnpm test:db` | RLS, idempotency, invitations, budget ledger, knowledge search/corrections, retrieval benchmark (prints `KNOWLEDGE_BENCHMARK`) | local PostgreSQL (default `postgresql://postgres@127.0.0.1:54329/postgres`, override `TEST_DATABASE_ADMIN_URL`) |
 | `pnpm test:e2e` | browser journeys on a production build | `pnpm build` first; `.env.local` pointing at **staging** with synthetic users and `E2E_PASSWORD` |
 | `pnpm check:secrets` | no server secret in the browser bundle | `pnpm build` first |
 | `pnpm verify` | all of the above except e2e | |
