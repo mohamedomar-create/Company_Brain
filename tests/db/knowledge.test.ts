@@ -207,6 +207,29 @@ describe("review and policy approval", () => {
     await expect(review(s.empA, pub.id, "archive")).rejects.toThrow(/forbidden/);
   });
 
+  it("lets an admin restore an archived item to where it was", async () => {
+    const pub = await note(s.adminA, "مستشفى الربوة بتدفع بعد ٤٥ يوم");
+    await review(s.adminA, pub.id, "archive");
+    expect(await search(s.empA, "الربوة")).toEqual([]);
+    await expect(review(s.empA, pub.id, "restore")).rejects.toThrow(/forbidden/);
+    const r = await review(s.adminA, pub.id, "restore");
+    expect(r.status).toBe("published");
+    expect((await search(s.empA, "الربوة")).map((h) => h.id)).toEqual([pub.id]);
+    await expect(review(s.adminA, pub.id, "restore")).rejects.toThrow(/not_archived/);
+
+    const d = await note(s.empA, "مستشفى السهل بتفضل الفاكس");
+    await review(s.empA, d.id, "archive");
+    expect((await review(s.adminA, d.id, "restore")).status).toBe("draft");
+  });
+
+  it("keeps Arabic digits searchable", async () => {
+    const n = await note(s.adminA, "مستشفى المرج بتدفع بعد ٩٠ يوم");
+    const row = await asUser(db, s.adminA, async () =>
+      (await db.query("select search_text from public.knowledge_items where id = $1", [n.id])).rows[0]);
+    expect(row.search_text).toContain("90");
+    expect((await search(s.empA, "مستشفى المرج 90"))[0].id).toBe(n.id);
+  });
+
   it("cannot be bypassed by writing the table directly", async () => {
     const d = await note(s.empA, "معلومة محمية");
     await expect(asUser(db, s.empA, () =>

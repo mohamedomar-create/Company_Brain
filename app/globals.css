@@ -107,3 +107,4 @@ a { color: var(--brand); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .stack { display: grid; gap: 10px; }
 .stack textarea { resize: vertical; unicode-bidi: plaintext; }
+.btn.ghost.danger { color: var(--danger); margin-inline-start: auto; }

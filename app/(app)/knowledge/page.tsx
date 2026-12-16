@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { currentMember, supabaseServer, type Member } from "@/lib/supabase/server";
+import { ArchiveButton } from "./archive-button";
 import { CorrectForm } from "./correct-form";
 import { reviewKnowledge, type KnowledgeError } from "./actions";
 
@@ -130,6 +131,7 @@ async function Detail({ sb, d, lang, member, id, error }: {
   if (isAdmin && item.status === "draft") actions.push(item.kind === "policy_draft" ? "approve_policy" : "publish");
   if (isAdmin && item.status === "published") actions.push(item.verification === "verified" ? "unverify" : "verify");
   if (current && (isAdmin || (isAuthor && item.status === "draft"))) actions.push("archive");
+  if (isAdmin && item.status === "archived") actions.push("restore");
 
   return (
     <>
@@ -149,12 +151,14 @@ async function Detail({ sb, d, lang, member, id, error }: {
         </p>
         {error && <p className="error" role="alert">{d.kErrors[error] ?? d.kErrors.failed}</p>}
         {actions.length > 0 && (
-          <div className="actions">
+          <div className="actions" data-testid="knowledge-actions">
             {actions.map((a) => (
               <form key={a} action={reviewKnowledge}>
                 <input type="hidden" name="id" value={item.id} />
                 <input type="hidden" name="action" value={a} />
-                <button className={`btn small${a === "archive" ? " ghost" : ""}`}>{d.kActions[a]}</button>
+                {a === "archive"
+                  ? <ArchiveButton label={d.kActions.archive} confirmText={d.kConfirmArchive} />
+                  : <button className="btn small">{d.kActions[a]}</button>}
               </form>
             ))}
           </div>

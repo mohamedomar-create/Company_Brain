@@ -34,6 +34,12 @@ Test counts: unit 57/57 · DB 44/44 (incl. benchmark) · lint clean · typecheck
 Mutation check: removing the draft filter in search, the "forbidden" checks, or the "superseded" update made 1, 4 and 2 DB tests fail.
 Not run: e2e (needs `E2E_PASSWORD` for the synthetic users, not available in this session) and the Knowledge screen in a browser (local tests use plain Postgres, not a full Supabase stack). Both can run now that the migration is applied.
 
+## M2 fixes from the owner test (2026-12-16)
+
+- Short keyword messages (`dpc`, `hospital y`) now search saved knowledge when no AI provider is configured (PR #5, live).
+- The applied copy of `private.normalize_search` had a wrong character range (typed by hand when applying) that also removed the Arabic digits ٠–٩ from the search index. Migration `20261216210000_search_digits_restore.sql` rewrites it with ASCII `\u` escapes and rebuilds the index; a DB test now fails with the broken rule. Lesson: apply migrations from the file with ASCII-safe escapes, then compare the applied function with the repo.
+- Archive now asks for confirmation, and admins can **استرجاع / Restore** an archived item (it returns to published or draft). During the test the corrected note was archived by a mis-tap next to **تأكيد**.
+
 ## M2 manual test walkthrough (owner, after the migration is applied)
 
 1. Chat: `سجل معلومة: مستشفى النيل بتدفع بعد ٦٠ يوم` → "سجلت المعلومة ونشرتها للشركة" (you are admin, so it is published).

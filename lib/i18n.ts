@@ -34,7 +34,8 @@ const ar = {
   kSuperseded: "النسخة دي اتصححت.",
   kSeeCurrent: "شوف النسخة الحالية",
   kBack: "رجوع للقائمة",
-  kActions: { publish: "نشر", verify: "تأكيد", unverify: "إلغاء التأكيد", approve_policy: "اعتماد السياسة", archive: "أرشفة" },
+  kActions: { publish: "نشر", verify: "تأكيد", unverify: "إلغاء التأكيد", approve_policy: "اعتماد السياسة", archive: "أرشفة", restore: "استرجاع" },
+  kConfirmArchive: "متأكد إنك عايز تأرشف المعلومة دي؟ هتختفي من البحث (الأدمن يقدر يسترجعها).",
   kErrors: {
     forbidden: "مش مسموح لك تعمل ده.", stale_version: "حد صحح المعلومة دي قبلك — افتح النسخة الحالية.",
     invalid: "البيانات مش صحيحة (العنوان والمعلومة مطلوبين).", not_found: "المعلومة مش موجودة.",
@@ -125,7 +126,8 @@ const en: Dict = {
   kSuperseded: "This version was corrected.",
   kSeeCurrent: "See the current version",
   kBack: "Back to list",
-  kActions: { publish: "Publish", verify: "Mark verified", unverify: "Mark unverified", approve_policy: "Approve policy", archive: "Archive" },
+  kActions: { publish: "Publish", verify: "Mark verified", unverify: "Mark unverified", approve_policy: "Approve policy", archive: "Archive", restore: "Restore" },
+  kConfirmArchive: "Archive this item? It will disappear from search (an admin can restore it).",
   kErrors: {
     forbidden: "You are not allowed to do that.", stale_version: "Someone corrected this first — open the current version.",
     invalid: "Invalid input (title and content are required).", not_found: "Not found.",
