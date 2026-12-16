@@ -19,3 +19,5 @@ $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 grant usage on schema public to anon, authenticated;
+-- Supabase grants this too (functions such as pg_trgm live in "extensions").
+grant usage on schema extensions to anon, authenticated;
