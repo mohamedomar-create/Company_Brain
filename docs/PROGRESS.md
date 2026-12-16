@@ -37,7 +37,7 @@ Not run: e2e (needs `E2E_PASSWORD` for the synthetic users, not available in thi
 ## M2 fixes from the owner test (2026-12-16)
 
 - Short keyword messages (`dpc`, `hospital y`) now search saved knowledge when no AI provider is configured (PR #5, live).
-- The applied copy of `private.normalize_search` had a wrong character range (typed by hand when applying) that also removed the Arabic digits ٠–٩ from the search index. Migration `20261216210000_search_digits_restore.sql` rewrites it with ASCII `\u` escapes and rebuilds the index; a DB test now fails with the broken rule. Lesson: apply migrations from the file with ASCII-safe escapes, then compare the applied function with the repo.
+- The applied copy of `private.normalize_search` had a wrong character range (typed by hand when applying) that also removed the Arabic digits ٠–٩ from the search index. Migration `20261216202058_search_digits_restore.sql` rewrites it with ASCII `\u` escapes and rebuilds the index (applied 2026-12-16; checked: Arabic digits indexed, 0 stale rows); a DB test now fails with the broken rule. Lesson: apply migrations from the file with ASCII-safe escapes, then compare the applied function with the repo.
 - Archive now asks for confirmation, and admins can **استرجاع / Restore** an archived item (it returns to published or draft). During the test the corrected note was archived by a mis-tap next to **تأكيد**.
 
 ## M2 manual test walkthrough (owner, after the migration is applied)
