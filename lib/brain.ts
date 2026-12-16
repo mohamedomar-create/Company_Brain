@@ -127,6 +127,10 @@ export async function handleMessage(sb: SupabaseClient, ctx: Ctx, messageId: str
   const r = await interpret(sb, ctx, text);
   if (!r.ok) {
     if (question) return abstain(lang); // already searched: nothing recorded
+    // Without the AI, a short message like "dpc" or "مستشفى النيل" is most likely a lookup: show matches if any.
+    const hits = text.length <= 200 ? await searchKnowledge(sb, text) : null;
+    if (hits?.length) return listSources(hits, lang);
+    if (hits && text.trim().split(/\s+/).length <= 3) return abstain(lang); // a lookup word, not a statement
     const content = r.reason === "off" ? s.off : r.reason === "budget" ? s.budget : s.error;
     return {
       status: r.reason === "error" ? "failed" : "done",
