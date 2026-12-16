@@ -62,6 +62,28 @@ describe("manual mode (no AI provider)", () => {
     expect(out).toMatchObject({ status: "failed", meta: { retry: true } });
   });
 
+  it("searches short keyword messages when the AI is unavailable", async () => {
+    const { sb, calls } = fakeSb({ search: [hit(1)] });
+    ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
+    const out = await handleMessage(sb, { ...ctx, uiLang: "en" }, "m1", "dpc");
+    expect(calls.map((c) => c.args.p_query)).toEqual(["dpc"]);
+    expect(out.meta.cards).toEqual([expect.objectContaining({ type: "knowledge_source", id: "id-1" })]);
+  });
+
+  it("says nothing is recorded when a lookup word finds nothing", async () => {
+    const { sb } = fakeSb({ search: [] });
+    ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
+    const out = await handleMessage(sb, ctx, "m1", "الفيفو");
+    expect(out.content).toContain("مفيش معلومة مسجلة");
+  });
+
+  it("keeps the AI-unavailable message for statements that match nothing", async () => {
+    const { sb } = fakeSb({ search: [] });
+    ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى عين شمس محتاجة ١٠ أجهزة");
+    expect(out.meta.cards).toEqual([{ type: "ai_unavailable", reason: "off" }]);
+  });
+
   it("saves policy drafts and says they need approval", async () => {
     const { sb, calls } = fakeSb();
     const out = await handleMessage(sb, ctx, "m1", "سجل سياسة: الخصم الأقصى ٧٪");
