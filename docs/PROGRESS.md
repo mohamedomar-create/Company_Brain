@@ -4,7 +4,7 @@
 |---|---|---|
 | M0 Plan | Approved 2026-12-08 (A–F accepted) | `docs/M0-PLAN.md` |
 | M1 Chat + foundation | **Approved 2026-12-16** (owner tested on phone, production) | See below |
-| M2 Knowledge memory | Built 2026-12-16 — migration applied, waiting for owner test | See below |
+| M2 Knowledge memory | **Approved 2026-12-16** (owner tested on phone, production) | See below |
 | M3 Work engine | Not started | |
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
@@ -19,7 +19,7 @@
 - With an AI provider (none yet): a question may get a short written answer from at most 5 snippets; the model must cite only those; otherwise the plain source list is shown. No chat history is sent.
 - New screen **المعلومات / Knowledge**: search, recent items, admin review list, item page with badges, history and correction form, admin buttons.
 
-## M2 gate — actual results (2026-12-16, local only)
+## M2 gate — actual results (2026-12-16, before deploy)
 
 | Gate item | Evidence | Result |
 |---|---|---|
@@ -33,6 +33,23 @@
 Test counts: unit 57/57 · DB 44/44 (incl. benchmark) · lint clean · typecheck clean · build OK · check:secrets OK.
 Mutation check: removing the draft filter in search, the "forbidden" checks, or the "superseded" update made 1, 4 and 2 DB tests fail.
 Not run: e2e (needs `E2E_PASSWORD` for the synthetic users, not available in this session) and the Knowledge screen in a browser (local tests use plain Postgres, not a full Supabase stack). Both can run now that the migration is applied.
+
+## M2 owner test on production (2026-12-16)
+
+Owner ran the walkthrough on a phone against Railway; every step checked in the production database:
+
+| Step | Evidence (UTC) | Result |
+|---|---|---|
+| Save a note (admin → published) | `published_created` 20:07 | ✅ |
+| Ask about it → answer with source card | reply with `knowledge_source` card 20:07 | ✅ |
+| Unknown question → "مفيش معلومة مسجلة عن ده" | 20:08 | ✅ |
+| Correct → new version, old one `superseded` | `corrected` 20:09 | ✅ |
+| Policy saved as draft, then approved | `draft_created` 20:10 · `approve_policy` 20:14 | ✅ |
+| Restore (after an accidental archive) and verify | `restore` · `verify` 20:25 | ✅ |
+| Ask again → only the corrected version | 20:25 | ✅ |
+| Short keywords (`dpc`, `hospital y`, `فيفو`) after fix #5 | 20:01 | ✅ |
+
+**All gate items passed. M2 approved.** Note: in the test note only the title was corrected to ٩٠; its text still says ٦٠ (data, not a defect).
 
 ## M2 fixes from the owner test (2026-12-16)
 
