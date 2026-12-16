@@ -4,14 +4,14 @@
 |---|---|---|
 | M0 Plan | Approved 2026-12-08 (A–F accepted) | `docs/M0-PLAN.md` |
 | M1 Chat + foundation | **Approved 2026-12-16** (owner tested on phone, production) | See below |
-| M2 Knowledge memory | Built 2026-12-16 — waiting for the migration on Supabase and owner test | See below |
+| M2 Knowledge memory | Built 2026-12-16 — migration applied, waiting for owner test | See below |
 | M3 Work engine | Not started | |
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
 
 ## M2 — what was built
 
-- Migration `20261216100000_knowledge_memory.sql` (not applied to Supabase yet; the file will be renamed to the version Supabase records when applied):
+- Migration `20261216130048_knowledge_memory.sql`, applied to Supabase on 2026-12-16 (checked after applying: the 26 existing notes are indexed, the search function runs, and anonymous users can't call it):
   - Arabic/English search normalization (`private.normalize_search`, `private.search_terms`), `pg_trgm` index, `search_knowledge()` (current versions only, own drafts + published, ≤5 results, abstains when most terms don't match).
   - Corrections as new versions (`correct_knowledge`, `knowledge_history`), review (`review_knowledge`: publish, verify/unverify, approve policy, archive). Every change writes an event.
   - Capture rules: employee notes = private drafts; admin notes = published; policies stay drafts until an admin approves.
@@ -32,7 +32,7 @@
 
 Test counts: unit 57/57 · DB 44/44 (incl. benchmark) · lint clean · typecheck clean · build OK · check:secrets OK.
 Mutation check: removing the draft filter in search, the "forbidden" checks, or the "superseded" update made 1, 4 and 2 DB tests fail.
-Not run: e2e (needs `E2E_PASSWORD` for the synthetic users, not available in this session) and the Knowledge screen in a browser (local tests use plain Postgres, not a full Supabase stack). Both need the migration on Supabase first.
+Not run: e2e (needs `E2E_PASSWORD` for the synthetic users, not available in this session) and the Knowledge screen in a browser (local tests use plain Postgres, not a full Supabase stack). Both can run now that the migration is applied.
 
 ## M2 manual test walkthrough (owner, after the migration is applied)
 
