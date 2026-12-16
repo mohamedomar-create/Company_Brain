@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   let out;
   try {
     out = await handleMessage(sb, { workspaceId: member.workspaceId, userId: member.userId, uiLang },
-      p.message_id, body.data.text);
+      p.message_id, body.data.text, body.data.choice);
   } catch {
     out = {
       status: "failed" as const,

@@ -53,6 +53,12 @@ describe("splitFollowUp", () => {
     expect(splitFollowUp("مستشفى وادي النيل محتاجة أجهزة", null)).toEqual({ main: "مستشفى وادي النيل محتاجة أجهزة", followUp: null });
     expect(splitFollowUp("زيارة الخميس لمستشفى النيل", "الخميس")).toEqual({ main: "زيارة الخميس لمستشفى النيل", followUp: null });
   });
+  it("does not cut a name that starts with و", () => {
+    expect(splitFollowUp("مستشفى وادي النيل محتاجة ٥ أجهزة الخميس", "الخميس"))
+      .toEqual({ main: "مستشفى وادي النيل محتاجة ٥ أجهزة الخميس", followUp: null });
+    expect(splitFollowUp("مستشفى وادي النيل محتاجة ٥ أجهزة، وهتابع معاهم يوم الخميس", "يوم الخميس"))
+      .toEqual({ main: "مستشفى وادي النيل محتاجة ٥ أجهزة", followUp: "هتابع معاهم" });
+  });
 });
 
 describe("state rules mirror the database", () => {

@@ -8,11 +8,18 @@ import type { Lang } from "@/lib/i18n";
 import { sourceCard } from "@/lib/knowledge/answer";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit, SourceCard } from "@/lib/knowledge/types";
+import { parseWorkCommand } from "@/lib/domain/work";
+import {
+  answerFor, correctQuantity, draftOpportunity, draftTask, finishOpportunity, finishTask, listWork, openPending, resume,
+  type WorkCard,
+} from "@/lib/work/engine";
+import { groundedMoney, groundedQuantity, mentioned } from "@/lib/work/ground";
 
 export type ReplyCard =
   | { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string }
   | SourceCard
-  | { type: "ai_unavailable"; reason: string };
+  | { type: "ai_unavailable"; reason: string }
+  | WorkCard;
 export type BrainOutput = { status: "done" | "failed"; content: string; meta: { cards?: ReplyCard[]; retry?: boolean; ai?: boolean } };
 type Ctx = { workspaceId: string; userId: string; uiLang: Lang };
 
@@ -22,8 +29,15 @@ const T = {
     published: (title: string) => `تمام، سجلت المعلومة ونشرتها للشركة: «${title}».`,
     policy: (title: string) => `سجلت السياسة كمسودة: «${title}». مش هتتطبق غير لما الأدمن يعتمدها.`,
     dup: (title: string) => `المعلومة دي متسجلة قبل كده: «${title}».`,
-    help: "تقدر تكتب «سجل معلومة: …» وأنا أحفظها، أو تسأل سؤال أو تكتب «ابحث: …» وأنا أدور في المعلومات المسجلة. المهام والفرص جاية في مرحلة جاية.",
-    later: "الجزء ده لسه بيتجهز وهيكون متاح قريب. دلوقتي تقدر تسجل معلومات وتسأل عنها.",
+    help: [
+      "أقدر أساعدك في:",
+      "• «سجل معلومة: …» أحفظ معلومة، أو اسأل سؤال / «ابحث: …» وأدور في المسجل.",
+      "• «فرصة: مستشفى النيل محتاجة ١٠ أجهزة BiPAP، وهتابع معاهم يوم الخميس» أسجل فرصة ومهمة متابعة.",
+      "• «مهمة: أكلم المورد بكرة» أو «فكرني أبعت العرض يوم الأحد» أسجل مهمة.",
+      "• «مش ١٠ أجهزة، هما ٦» أصحح الكمية في آخر فرصة.",
+      "• «مهامي»، «فرصي المفتوحة»، «مين عنده مهام متأخرة؟».",
+    ].join("\n"),
+    expired: "السؤال ده انتهى أو اتجاوب قبل كده. ابعت طلبك تاني.",
     off: "المساعد الذكي مش متاح دلوقتي. تقدر تكتب «سجل معلومة: …» أو «ابحث: …».",
     budget: "وصلنا لحد ميزانية الذكاء الاصطناعي الشهر ده. الحفظ والبحث اليدوي («سجل معلومة: …» و«ابحث: …») لسه شغالين.",
     error: "ماقدرتش أفهم الرسالة دلوقتي. جرب تاني، أو اكتب «سجل معلومة: …».",
@@ -39,8 +53,15 @@ const T = {
     published: (title: string) => `Done — saved and published to the company: “${title}”.`,
     policy: (title: string) => `Saved as a policy draft: “${title}”. It is not in force until an admin approves it.`,
     dup: (title: string) => `That note was already saved: “${title}”.`,
-    help: "Write “note: …” and I'll save it, or ask a question or write “search: …” and I'll look through what's recorded. Tasks and opportunities come in a later stage.",
-    later: "That part is still being built. For now you can save notes and ask about them.",
+    help: [
+      "I can help with:",
+      "• “note: …” saves a note; ask a question or “search: …” to look through what's recorded.",
+      "• “opportunity: Nile Hospital needs 10 BiPAP units, follow up Thursday” records an opportunity and a follow-up task.",
+      "• “task: call the supplier tomorrow” or “remind me to send the quote on Sunday” records a task.",
+      "• “not 10, it's 6” corrects the quantity of the last opportunity.",
+      "• “my tasks”, “my open opportunities”, “overdue tasks”.",
+    ].join("\n"),
+    expired: "That question has expired or was already answered. Send your request again.",
     off: "The AI assistant is unavailable right now. Write “note: …” or “search: …”.",
     budget: "This month's AI budget is used up. Manual saving and searching (“note: …”, “search: …”) still work.",
     error: "I couldn't process that right now. Try again, or write “note: …”.",
@@ -98,20 +119,45 @@ async function answerFrom(sb: SupabaseClient, ctx: Ctx, question: string, hits: 
   return { status: "done", content: r.value.text, meta: { ai: true, cards: r.value.cited.map(sourceCard) } };
 }
 
-export async function handleMessage(sb: SupabaseClient, ctx: Ctx, messageId: string, text: string): Promise<BrainOutput> {
+export async function handleMessage(
+  sb: SupabaseClient, ctx: Ctx, messageId: string, text: string, choice?: { pendingId: string; value: string },
+): Promise<BrainOutput> {
   const lang = replyLang(text, ctx.uiLang);
   const s = T[lang];
+
+  // 0. A tapped clarification button: only an offered option of the user's own open question counts.
+  if (choice) {
+    const p = await openPending(sb);
+    const value = p && p.id === choice.pendingId ? answerFor(p.payload, "", choice.value) : null;
+    const out = value ? await resume(sb, ctx, p!.id, value) : null;
+    return out ?? { status: "done", content: T[ctx.uiLang].expired, meta: {} };
+  }
 
   // 1. Deterministic commands: no model, no cost.
   const cmd = parseCommand(text);
   if (cmd?.type === "note") return saveNote(sb, messageId, noteTitle(cmd.content), cmd.content, "observation", lang, false);
   if (cmd?.type === "policy") return saveNote(sb, messageId, noteTitle(cmd.content), cmd.content, "policy_draft", lang, false);
   if (cmd?.type === "help") return { status: "done", content: s.help, meta: {} };
-  if (cmd?.type === "later") return { status: "done", content: s.later, meta: {} };
   if (cmd?.type === "search") {
     const hits = await searchKnowledge(sb, cmd.query);
     if (!hits) return { status: "failed", content: s.searchFailed, meta: { retry: true } };
     return hits.length ? listSources(hits, lang) : abstain(lang);
+  }
+  const work = parseWorkCommand(text);
+  if (work?.type === "list") return listWork(sb, ctx, work.list, lang);
+  if (work?.type === "correct_quantity") return correctQuantity(sb, ctx, messageId, work.from, work.to, lang);
+  if (work?.type === "task") return finishTask(sb, draftTask(messageId, "task", work.body), lang);
+  if (work?.type === "opportunity") {
+    const d = await draftOpportunity(sb, messageId, "opp", work.body);
+    return d ? finishOpportunity(sb, ctx, d, lang) : { status: "failed", content: s.saveFailed, meta: { retry: true } };
+  }
+
+  // 1b. A typed answer to the user's open clarification (a number, a date, a customer name).
+  if (text.length <= 120) {
+    const p = await openPending(sb);
+    const value = p ? answerFor(p.payload, text) : null;
+    const out = value ? await resume(sb, ctx, p!.id, value) : null;
+    if (out) return out;
   }
 
   // 2. Questions: keyword search first (free). With hits, answer only from them.
@@ -148,6 +194,28 @@ export async function handleMessage(sb: SupabaseClient, ctx: Ctx, messageId: str
     const hits = query === text && question ? [] : await searchKnowledge(sb, query);
     if (!hits) return { status: "failed", content: s.searchFailed, meta: { retry: true, ai: true } };
     return hits.length ? answerFrom(sb, ctx, text, hits, lang) : abstain(lang, true);
+  }
+  if ((v.intent === "opportunity.create" || v.intent === "task.create") && v.work) {
+    const w = v.work;
+    const when = mentioned(w.when, text) ? w.when : null;
+    let out: BrainOutput | null = null;
+    if (v.intent === "task.create") {
+      const title = w.description?.trim() || text;
+      out = await finishTask(sb, draftTask(messageId, "ai:task", title, when ?? text), lang);
+    } else {
+      const d = await draftOpportunity(sb, messageId, "ai:opp", w.description?.trim() || text, {
+        context: text,
+        accountHint: mentioned(w.account, text) ? w.account : null,
+        productHint: mentioned(w.product, text) ? w.product : null,
+        quantity: groundedQuantity(text, w.quantity),
+        money: groundedMoney(text, w.value, w.currency),
+        followUp: w.follow_up?.trim() || null,
+        dateText: when ?? text,
+      });
+      out = d ? await finishOpportunity(sb, ctx, d, lang) : null;
+    }
+    if (!out) return { status: "failed", content: s.saveFailed, meta: { retry: true, ai: true } };
+    return { ...out, meta: { ...out.meta, ai: true } };
   }
   return { status: "done", content: v.reply.trim(), meta: { ai: true } };
 }

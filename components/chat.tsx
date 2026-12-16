@@ -7,7 +7,11 @@ import type { Dict } from "@/lib/i18n";
 type Card = {
   type: string; id?: string; title?: string; reason?: string; date?: string;
   kind?: string; status?: string; verification?: string;
+  // work cards
+  description?: string; quantity?: number | null; value?: number | null; currency?: string | null; stage?: string;
+  due_on?: string | null; pending_id?: string; options?: { value: string; label: string }[];
 };
+type Choice = { pendingId: string; value: string };
 export type ChatMessage = {
   id: string;
   author: "user" | "brain" | "system";
@@ -18,8 +22,8 @@ export type ChatMessage = {
   reply_to: string | null;
   created_at: string;
 };
-type Local = ChatMessage & { local?: "sending" | "unsent" };
-type Pending = { clientKey: string; text: string };
+type Local = ChatMessage & { local?: "sending" | "unsent"; choice?: Choice };
+type Pending = { clientKey: string; text: string; choice?: Choice };
 
 const PENDING_KEY = "cb_pending_messages";
 const readPending = (): Pending[] => {
@@ -41,7 +45,7 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
       const stillPending = readPending().filter((p) => !known.has(p.clientKey));
       writePending(stillPending);
       if (stillPending.length) {
-        setMessages((prev) => [...prev, ...stillPending.map((p) => localUser(p.clientKey, p.text, "unsent"))]);
+        setMessages((prev) => [...prev, ...stillPending.map((p) => localUser(p.clientKey, p.text, "unsent", p.choice))]);
       }
     };
     const id = setTimeout(restore, 0); // localStorage is browser-only: restore after hydration
@@ -50,14 +54,14 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
 
-  async function deliver(clientKey: string, body: string) {
-    writePending([...readPending().filter((p) => p.clientKey !== clientKey), { clientKey, text: body }]);
-    setMessages((prev) => upsertUser(prev, localUser(clientKey, body, "sending")));
+  async function deliver(clientKey: string, body: string, choice?: Choice) {
+    writePending([...readPending().filter((p) => p.clientKey !== clientKey), { clientKey, text: body, choice }]);
+    setMessages((prev) => upsertUser(prev, localUser(clientKey, body, "sending", choice)));
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ clientKey, text: body }),
+        body: JSON.stringify({ clientKey, text: body, choice }),
       });
       if (res.status === 401) { router.push("/login"); return; }
       const data = await res.json().catch(() => ({}));
@@ -86,6 +90,11 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
 
   const lastUserFailed = (m: Local) =>
     m.author === "user" && (m.local === "unsent" || m.status === "failed");
+  // Only the newest question's buttons are live; older questions were replaced or answered.
+  const liveChoice = [...messages].reverse().find((m) => m.author === "brain")?.meta?.cards?.find((c) => c.type === "choice");
+  const fmtDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(d.dateLocale,
+    { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const fmtMoney = (v: number, c: string) => `${v.toLocaleString(d.dateLocale)} ${c}`;
 
   return (
     <section className="chat">
@@ -116,12 +125,38 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
                 ))}
               </div>
             )}
+            {m.meta?.cards?.filter((c) => c.type === "opportunity").map((c) => (
+              <Link key={c.id} href="/work#opps" className="card work" data-testid="opp-card">
+                💼 <b>{c.title}</b> · {c.description}
+                <span className="muted">
+                  {c.quantity ? ` · ${d.w.quantity} ${c.quantity}` : ""}
+                  {c.value != null && c.currency ? ` · ${fmtMoney(c.value, c.currency)}` : ""}
+                  {c.stage ? ` · ${d.w.stage[c.stage as keyof typeof d.w.stage] ?? c.stage}` : ""}
+                </span>
+              </Link>
+            ))}
+            {m.meta?.cards?.filter((c) => c.type === "task").map((c) => (
+              <Link key={c.id} href="/work#tasks" className="card work" data-testid="task-card">
+                ✅ <b>{c.title}</b>
+                <span className="muted"> · {c.due_on ? fmtDay(c.due_on) : d.w.noDue}</span>
+              </Link>
+            ))}
+            {m.meta?.cards?.filter((c) => c.type === "choice").map((c) => (
+              <div key={c.pending_id} className="choices" data-testid="choices">
+                {c.options?.map((o) => (
+                  <button key={o.value} className="btn ghost small" disabled={c !== liveChoice}
+                    onClick={() => deliver(crypto.randomUUID(), o.label, { pendingId: c.pending_id!, value: o.value })}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            ))}
             {m.author === "user" && m.local === "sending" && <span className="state">{d.sending}</span>}
             {m.author === "user" && !m.local && m.status === "processing" && <span className="state">{d.processing}</span>}
             {lastUserFailed(m) && (
               <span className="state error">
                 {d.failed} ·{" "}
-                <button className="btn ghost small" onClick={() => deliver(m.client_key, m.content)}>{d.retry}</button>
+                <button className="btn ghost small" onClick={() => deliver(m.client_key, m.content, m.choice)}>{d.retry}</button>
               </span>
             )}
           </div>
@@ -132,6 +167,7 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
         <button className="btn ghost small" onClick={() => { setText(d.qaNotePrefill); inputRef.current?.focus(); }}>{d.qaNote}</button>
         <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaTasks)}>{d.qaTasks}</button>
         <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaOpps)}>{d.qaOpps}</button>
+        <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaHelp)}>{d.qaHelp}</button>
       </div>
       <form className="composer" onSubmit={submit}>
         <label className="visually-hidden" htmlFor="composer">{d.chatPlaceholder}</label>
@@ -144,15 +180,15 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
   );
 }
 
-function localUser(clientKey: string, content: string, local: Local["local"]): Local {
+function localUser(clientKey: string, content: string, local: Local["local"], choice?: Choice): Local {
   return {
     id: `local-${clientKey}`, author: "user", content, status: "processing", meta: {},
-    client_key: clientKey, reply_to: null, created_at: new Date().toISOString(), local,
+    client_key: clientKey, reply_to: null, created_at: new Date().toISOString(), local, choice,
   };
 }
 
 function upsertUser(list: Local[], msg: Local): Local[] {
   return list.some((m) => m.client_key === msg.client_key)
-    ? list.map((m) => (m.client_key === msg.client_key ? { ...m, local: msg.local } : m))
+    ? list.map((m) => (m.client_key === msg.client_key ? { ...m, local: msg.local, choice: msg.choice ?? m.choice } : m))
     : [...list, msg];
 }

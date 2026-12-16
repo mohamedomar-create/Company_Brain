@@ -74,13 +74,22 @@ export function parseMoney(text: string): Money | null {
  */
 export function splitFollowUp(body: string, datePhrase: string | null): { main: string; followUp: string | null } {
   if (!datePhrase) return { main: body, followUp: null };
-  const parts = body.split(/\s*[،,]\s*|\s+و(?=\S)|\s+and\s+/u);
-  if (parts.length < 2) return { main: body, followUp: null };
+  const clean = (f: string) => f.replace(datePhrase, " ").replace(/\s+(?:يوم|on)\s*$/u, "").replace(/\s{2,}/g, " ").trim();
+  // 1. Clear separators: "،", ",", " and ".
+  const parts = body.split(/\s*[،,]\s*|\s+and\s+/u);
   const idx = parts.findIndex((p, i) => i > 0 && p.includes(datePhrase));
-  if (idx < 1) return { main: body, followUp: null };
-  const follow = parts[idx].replace(datePhrase, " ").replace(/\s+(?:يوم|on)\s*$/u, "").replace(/\s{2,}/g, " ").trim();
-  const main = parts.filter((_, i) => i !== idx).join("، ").trim();
-  return { main, followUp: follow || null };
+  if (idx >= 1) {
+    const follow = clean(parts[idx]).replace(/^و\s*/u, "");
+    return { main: parts.filter((_, i) => i !== idx).join("، ").trim(), followUp: follow || null };
+  }
+  // 2. A joining "و" (also the first letter of names like «وادي النيل»): split at the last one whose clause holds
+  //    the date, only when what stays has 3+ words and the clause carries no numbers (quantity/price stay in main).
+  const m = [...body.matchAll(/\s+و(?=\S)/gu)].reverse()
+    .find((x) => body.slice(x.index!).includes(datePhrase) && body.slice(0, x.index!).trim().split(/\s+/).length >= 3
+      && !/[\d٠-٩]/u.test(clean(body.slice(x.index! + x[0].length))));
+  if (!m) return { main: body, followUp: null };
+  const follow = clean(body.slice(m.index! + m[0].length));
+  return follow ? { main: body.slice(0, m.index!).trim(), followUp: follow } : { main: body, followUp: null };
 }
 
 // ───────────── state rules (mirrors the SQL functions; used for buttons and tests) ─────────────

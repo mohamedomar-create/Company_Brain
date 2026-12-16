@@ -1,0 +1,85 @@
+import type { Money, Stage } from "@/lib/domain/work";
+import { dictionaries, type Lang } from "@/lib/i18n";
+
+export const stageLabel = (stage: string, lang: Lang) => dictionaries[lang].w.stage[stage as Stage] ?? stage;
+
+const num = (n: number, lang: Lang) => n.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 2 });
+export const money = (m: Money | { value: number | null; currency: string | null } | null, lang: Lang) =>
+  m?.value == null || !m.currency ? null : `${num(m.value, lang)} ${m.currency}`;
+
+export const W = {
+  ar: {
+    failed: "ماقدرتش أسجل ده دلوقتي. جرب تاني.",
+    newAccount: (n: string) => `عميل جديد: ${n}`,
+    whichAccountName: "الفرصة دي لأنهي عميل؟ اكتب اسم العميل.",
+    whichAccount: "أنهي عميل تقصد؟",
+    whichAccountOrType: "أنهي عميل تقصد؟ اختار، أو اكتب اسم العميل.",
+    whichDate: "تقصد أنهي يوم؟",
+    whichOpp: "عندك أكتر من فرصة بالكمية دي. أنهي واحدة؟",
+    followUpDefault: (n: string) => `متابعة ${n}`.trim(),
+    oppSaved: (acc: string, desc: string, qty: number | null, m: Money | null, dup: boolean) =>
+      `${dup ? "الفرصة دي متسجلة قبل كده" : "تمام، سجلت فرصة"} — ${acc}: ${desc}` +
+      (qty ? ` (الكمية ${num(qty, "ar")})` : "") + (money(m, "ar") ? ` بقيمة ${money(m, "ar")}` : "") + ".",
+    followUpSaved: (t: string, day: string | null) => `ومهمة متابعة: «${t}»${day ? ` يوم ${day}` : ""}.`,
+    taskSaved: (t: string, day: string | null, dup: boolean) =>
+      `${dup ? "المهمة دي متسجلة قبل كده" : "تمام، سجلت مهمة"}: «${t}»${day ? ` — ميعادها ${day}` : " — من غير ميعاد"}.`,
+    accountCreated: (n: string) => `ضفت «${n}» كعميل جديد.`,
+    qtyCorrected: (acc: string, from: number | null, to: number) =>
+      `تمام، عدلت الكمية في فرصة ${acc} من ${from ?? "—"} لـ ${to}.`,
+    noOppWithQty: (n: number) => `مالقيتش فرصة مفتوحة ليك بكمية ${n}. افتح «شغلي» وعدلها من هناك.`,
+    noOpps: "مفيش فرص مفتوحة ليك دلوقتي. اكتب «فرصة: …» عشان تسجل واحدة.",
+    oppsHeader: (n: number) => `عندك ${n} فرصة مفتوحة:`,
+    noTasks: "مفيش مهام مفتوحة ليك. اكتب «مهمة: …» أو «فكرني …».",
+    tasksSummary: (c: { total: number; overdue: number; dueToday: number; unscheduled: number; pending: number }) =>
+      [`عندك ${c.total} مهمة مفتوحة:`, `• النهارده: ${c.dueToday}`, `• متأخرة: ${c.overdue}`, `• من غير ميعاد: ${c.unscheduled}`]
+        .concat(c.pending ? [`• مستنية تأكيدك: ${c.pending}`] : []).join("\n"),
+    noOverdue: "مفيش مهام متأخرة.",
+    overdueHeader: (n: number) => `فيه ${n} مهمة متأخرة:`,
+    errors: {
+      stale_version: "حد عدل الفرصة دي في نفس الوقت. افتحها تاني وجرب.",
+      forbidden: "مش مسموح لك تعمل ده.",
+      not_found: "مالقيتهاش، أو مش متاحة ليك.",
+      invalid: "البيانات دي مش صحيحة.",
+      not_editable: "الفرصة دي اتقفلت ومينفعش تتعدل.",
+      expired: "السؤال ده انتهى. ابعت طلبك تاني.",
+      failed: "ماقدرتش أكمل دلوقتي. جرب تاني.",
+    },
+  },
+  en: {
+    failed: "I couldn't record that right now. Please try again.",
+    newAccount: (n: string) => `New customer: ${n}`,
+    whichAccountName: "Which customer is this opportunity for? Type the customer's name.",
+    whichAccount: "Which customer do you mean?",
+    whichAccountOrType: "Which customer do you mean? Pick one, or type the name.",
+    whichDate: "Which day do you mean?",
+    whichOpp: "You have more than one opportunity with that quantity. Which one?",
+    followUpDefault: (n: string) => `Follow up ${n}`.trim(),
+    oppSaved: (acc: string, desc: string, qty: number | null, m: Money | null, dup: boolean) =>
+      `${dup ? "That opportunity was already recorded" : "Done — opportunity recorded"} — ${acc}: ${desc}` +
+      (qty ? ` (quantity ${qty})` : "") + (money(m, "en") ? `, value ${money(m, "en")}` : "") + ".",
+    followUpSaved: (t: string, day: string | null) => `Follow-up task: “${t}”${day ? ` on ${day}` : ""}.`,
+    taskSaved: (t: string, day: string | null, dup: boolean) =>
+      `${dup ? "That task was already recorded" : "Done — task recorded"}: “${t}”${day ? ` — due ${day}` : " — no due date"}.`,
+    accountCreated: (n: string) => `Added “${n}” as a new customer.`,
+    qtyCorrected: (acc: string, from: number | null, to: number) =>
+      `Done — changed the quantity on the ${acc} opportunity from ${from ?? "—"} to ${to}.`,
+    noOppWithQty: (n: number) => `I found no open opportunity of yours with quantity ${n}. Open “My work” to edit it there.`,
+    noOpps: "You have no open opportunities. Write “opportunity: …” to record one.",
+    oppsHeader: (n: number) => `You have ${n} open opportunit${n === 1 ? "y" : "ies"}:`,
+    noTasks: "You have no open tasks. Write “task: …” or “remind me …”.",
+    tasksSummary: (c: { total: number; overdue: number; dueToday: number; unscheduled: number; pending: number }) =>
+      [`You have ${c.total} open task${c.total === 1 ? "" : "s"}:`, `• Due today: ${c.dueToday}`, `• Overdue: ${c.overdue}`,
+        `• No due date: ${c.unscheduled}`].concat(c.pending ? [`• Waiting for your acknowledgment: ${c.pending}`] : []).join("\n"),
+    noOverdue: "No overdue tasks.",
+    overdueHeader: (n: number) => `${n} overdue task${n === 1 ? "" : "s"}:`,
+    errors: {
+      stale_version: "Someone changed this at the same time. Reopen it and try again.",
+      forbidden: "You're not allowed to do that.",
+      not_found: "Not found, or not available to you.",
+      invalid: "That data isn't valid.",
+      not_editable: "This opportunity is closed and can't be edited.",
+      expired: "That question has expired. Send your request again.",
+      failed: "I couldn't finish that right now. Please try again.",
+    },
+  },
+};

@@ -108,3 +108,21 @@ a { color: var(--brand); }
 .stack { display: grid; gap: 10px; }
 .stack textarea { resize: vertical; unicode-bidi: plaintext; }
 .btn.ghost.danger { color: var(--danger); margin-inline-start: auto; }
+
+/* Work */
+.card.work { display: block; text-decoration: none; color: var(--text); white-space: normal; }
+.card.work b { color: var(--brand); }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
+.choices .btn:disabled { opacity: .5; }
+.task, .opp { display: grid; gap: 4px; padding-block: 8px; border-bottom: 1px solid var(--border); }
+.task:last-child, .opp:last-child { border-bottom: 0; }
+.task .title, .opp .title { font-weight: 600; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.inline-form .input { width: auto; flex: 1; min-width: 140px; }
+details > summary { cursor: pointer; color: var(--brand); min-height: var(--tap); display: flex; align-items: center; }
+.badge.overdue { border-color: var(--danger); color: var(--danger); }
+.badge.won { background: var(--mine); }
+.table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.table th, .table td { text-align: start; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.flash { background: var(--mine); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; }
+.flash.error { background: #fde8e8; color: var(--danger); }

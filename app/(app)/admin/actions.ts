@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -40,4 +41,38 @@ export async function revokeInvitation(formData: FormData) {
   const sb = await supabaseServer();
   await sb.rpc("revoke_invitation", { p_invitation_id: id });
   revalidatePath("/admin");
+}
+
+// ───────────── directory: customers and products (admin edits; anyone can add a customer from work) ─────────────
+
+const aliases = z.string().max(2000).transform((v) =>
+  [...new Set(v.split(/[,،\n]/).map((a) => a.trim()).filter(Boolean))].slice(0, 20));
+const dirSchema = z.object({
+  kind: z.enum(["account", "product"]),
+  id: z.union([z.uuid(), z.literal("")]),
+  name: z.string().trim().min(1).max(200),
+  aliases,
+  location: z.string().trim().max(200).transform((v) => v || null),
+  active: z.boolean(),
+});
+
+export async function saveDirectoryEntry(formData: FormData) {
+  const get = (k: string) => (formData.get(k) as string | null) ?? "";
+  const p = dirSchema.safeParse({
+    kind: get("kind"), id: get("id"), name: get("name"), aliases: get("aliases"), location: get("location"),
+    active: formData.get("active") === "on" || !formData.has("activeField"),
+  });
+  if (!p.success) redirect("/admin?dir=invalid#directory");
+  const v = p.data!;
+  const sb = await supabaseServer();
+  const { data, error } = v.kind === "account"
+    ? (v.id
+      ? await sb.rpc("update_account", { p_id: v.id, p_name: v.name, p_aliases: v.aliases, p_location: v.location })
+      : await sb.rpc("create_account", { p_name: v.name, p_aliases: v.aliases, p_location: v.location }))
+    : (v.id
+      ? await sb.rpc("update_product", { p_id: v.id, p_name: v.name, p_aliases: v.aliases, p_active: v.active })
+      : await sb.rpc("create_product", { p_name: v.name, p_aliases: v.aliases }));
+  revalidatePath("/admin");
+  const result = error ? (/duplicate|unique/i.test(error.message) ? "exists" : "failed") : data?.duplicate ? "exists" : "ok";
+  redirect(`/admin?dir=${result}#directory`);
 }

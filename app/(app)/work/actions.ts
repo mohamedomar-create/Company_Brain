@@ -1,0 +1,136 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { supabaseServer } from "@/lib/supabase/server";
+
+// Authorization and state rules are enforced in the database functions; these only validate input.
+const KNOWN = [
+  "forbidden", "stale_version", "invalid_transition", "invalid", "not_found", "not_editable",
+  "reason_required", "outcome_required", "next_action_required",
+] as const;
+export type WorkError = (typeof KNOWN)[number] | "failed";
+const errorCode = (message: string): WorkError => KNOWN.find((k) => message.includes(k)) ?? "failed";
+
+const opt = (max: number) => z.string().trim().max(max).transform((v) => v || null);
+const day = z.string().trim().transform((v) => v || null).pipe(z.iso.date().nullable());
+const back = (path: string, result: { ok?: string; error?: string }): never => {
+  revalidatePath("/work");
+  revalidatePath("/manage");
+  const q = result.error ? `error=${result.error}` : `ok=${result.ok}`;
+  redirect(`${path}${path.includes("?") ? "&" : "?"}${q}`);
+};
+const field = (f: FormData, k: string) => (f.get(k) as string | null) ?? "";
+const backTo = (f: FormData) => (field(f, "back") === "/manage" ? "/manage" : "/work");
+
+// ───────────── tasks ─────────────
+
+const taskSchema = z.object({
+  key: z.uuid(), title: z.string().trim().min(1).max(300), due: day, assignee: z.union([z.uuid(), z.literal("")]),
+});
+
+export async function createTask(f: FormData) {
+  const p = taskSchema.safeParse({ key: field(f, "key"), title: field(f, "title"), due: field(f, "due"), assignee: field(f, "assignee") });
+  if (!p.success) back("/work", { error: "invalid" });
+  const { key, title, due, assignee } = p.data!;
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("create_task", {
+    p_source_message_id: null, p_key: key, p_title: title, p_assignee_id: assignee || null, p_due_on: due, p_opportunity_id: null,
+  });
+  back(backTo(f), error ? { error: errorCode(error.message) } : { ok: data?.duplicate ? "duplicate" : "created" });
+}
+
+const actionSchema = z.object({
+  id: z.uuid(), version: z.coerce.number().int().positive(),
+  action: z.enum(["acknowledge", "start", "complete", "cancel", "reschedule"]),
+  note: opt(1000), due: day,
+});
+
+export async function taskAction(f: FormData) {
+  const p = actionSchema.safeParse({
+    id: field(f, "id"), version: field(f, "version"), action: field(f, "action"), note: field(f, "note"), due: field(f, "due"),
+  });
+  if (!p.success) back(backTo(f), { error: "invalid" });
+  const { id, version, action, note, due } = p.data!;
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("task_action", { p_id: id, p_version: version, p_action: action, p_note: note, p_due_on: due });
+  back(backTo(f), error ? { error: errorCode(error.message) } : { ok: "updated" });
+}
+
+// ───────────── opportunities ─────────────
+
+const money = {
+  value: z.string().trim().transform((v) => v.replace(/,/g, "")).transform((v) => (v === "" ? null : Number(v)))
+    .pipe(z.number().nonnegative().max(1e12).nullable()),
+  currency: z.union([z.enum(["EGP", "USD", "EUR"]), z.literal("")]).transform((v) => v || null),
+};
+const qty = z.string().trim().transform((v) => (v === "" ? null : Number(v))).pipe(z.number().int().positive().max(1_000_000).nullable());
+
+const oppSchema = z.object({
+  key: z.uuid(), account: z.union([z.uuid(), z.literal("")]), newAccount: opt(200), product: z.union([z.uuid(), z.literal("")]),
+  description: z.string().trim().min(1).max(1000), quantity: qty, ...money, followUp: opt(300), followDue: day,
+});
+
+export async function createOpportunity(f: FormData) {
+  const p = oppSchema.safeParse(Object.fromEntries(
+    ["key", "account", "newAccount", "product", "description", "quantity", "value", "currency", "followUp", "followDue"]
+      .map((k) => [k, field(f, k)])));
+  if (!p.success) back("/work", { error: "invalid" });
+  const v = p.data!;
+  if (v.value != null && !v.currency) back("/work", { error: "invalid" });
+  const sb = await supabaseServer();
+  let accountId = v.account || null;
+  if (!accountId && v.newAccount) {
+    const { data, error } = await sb.rpc("create_account", { p_name: v.newAccount, p_aliases: [], p_location: null });
+    if (error || !data) back("/work", { error: errorCode(error?.message ?? "") });
+    accountId = data.id;
+  }
+  if (!accountId) back("/work", { error: "invalid" });
+  const { data, error } = await sb.rpc("create_opportunity", {
+    p_source_message_id: null, p_key: v.key, p_account_id: accountId, p_product_id: v.product || null,
+    p_description: v.description, p_quantity: v.quantity, p_value: v.value, p_currency: v.value == null ? null : v.currency,
+    p_followup_title: v.followUp ?? (v.followDue ? v.description.slice(0, 300) : null), p_followup_due: v.followDue,
+  });
+  back("/work", error ? { error: errorCode(error.message) } : { ok: data?.duplicate ? "duplicate" : "created" });
+}
+
+const editSchema = z.object({
+  id: z.uuid(), version: z.coerce.number().int().positive(), description: z.string().trim().min(1).max(1000),
+  quantity: qty, ...money, nextAction: opt(300), nextDate: day, noNextReason: opt(300),
+});
+
+export async function updateOpportunity(f: FormData) {
+  const p = editSchema.safeParse(Object.fromEntries(
+    ["id", "version", "description", "quantity", "value", "currency", "nextAction", "nextDate", "noNextReason"]
+      .map((k) => [k, field(f, k)])));
+  if (!p.success) back(backTo(f), { error: "invalid" });
+  const v = p.data!;
+  if (v.value != null && !v.currency) back(backTo(f), { error: "invalid" });
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("update_opportunity", {
+    p_id: v.id, p_version: v.version, p_source_message_id: null,
+    p_patch: {
+      description: v.description, quantity: v.quantity, value: v.value, currency: v.value == null ? null : v.currency,
+      next_action: v.nextAction, next_action_date: v.nextAction ? v.nextDate : null, no_next_reason: v.nextAction ? null : v.noNextReason,
+    },
+  });
+  back(backTo(f), error ? { error: errorCode(error.message) } : { ok: "updated" });
+}
+
+const stageSchema = z.object({
+  id: z.uuid(), version: z.coerce.number().int().positive(),
+  stage: z.enum(["identified", "qualified", "quotation", "negotiation", "won", "lost"]), reason: opt(500), outcome: opt(500),
+});
+
+export async function moveStage(f: FormData) {
+  const p = stageSchema.safeParse({
+    id: field(f, "id"), version: field(f, "version"), stage: field(f, "stage"), reason: field(f, "reason"), outcome: field(f, "outcome"),
+  });
+  if (!p.success) back(backTo(f), { error: "invalid" });
+  const v = p.data!;
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("set_opportunity_stage", {
+    p_id: v.id, p_version: v.version, p_stage: v.stage, p_reason: v.reason, p_outcome: v.outcome,
+  });
+  back(backTo(f), error ? { error: errorCode(error.message) } : { ok: "updated" });
+}

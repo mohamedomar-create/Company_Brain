@@ -3,6 +3,8 @@ import { z } from "zod";
 export const chatRequestSchema = z.object({
   clientKey: z.string().regex(/^[A-Za-z0-9-]{8,80}$/),
   text: z.string().trim().min(1).max(4000),
+  /** A tapped clarification button: the open pending action and the chosen option value. */
+  choice: z.object({ pendingId: z.string().uuid(), value: z.string().min(1).max(120) }).optional(),
 });
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 
@@ -10,8 +12,7 @@ export type Command =
   | { type: "note"; content: string }
   | { type: "policy"; content: string }
   | { type: "search"; query: string }
-  | { type: "help" }
-  | { type: "later"; feature: "tasks" | "opportunities" };
+  | { type: "help" };
 
 const NOTE = /^(?:سج[ّ]?ل|اكتب|احفظ)\s+(?:معلومة|ملاحظة|المعلومة دي|دي)\s*[:：\-–]?\s*([\s\S]+)$/u;
 const NOTE_EN = /^(?:note|save note)\s*[:\-–]\s*([\s\S]+)$/i;
@@ -32,10 +33,6 @@ export function parseCommand(input: string): Command | null {
   if (query) return { type: "search", query };
   const plain = text.replace(/[؟?!.\s]+$/u, "").toLowerCase();
   if (["مساعدة", "help", "ساعدني"].includes(plain)) return { type: "help" };
-  if (["مهامي النهارده", "مهامي النهاردة", "my tasks today"].includes(plain))
-    return { type: "later", feature: "tasks" };
-  if (["فرصي المفتوحة", "my open opportunities"].includes(plain))
-    return { type: "later", feature: "opportunities" };
   return null;
 }
 
