@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatRequestSchema, noteTitle, parseCommand } from "@/lib/domain/chat";
+import { chatRequestSchema, isQuestion, noteTitle, parseCommand } from "@/lib/domain/chat";
 
 describe("parseCommand", () => {
   it.each([
@@ -49,4 +49,44 @@ describe("chatRequestSchema", () => {
   ])("rejects invalid input %#", (body) => {
     expect(chatRequestSchema.safeParse(body).success).toBe(false);
   });
+});
+
+describe("knowledge commands", () => {
+  it.each([
+    ["ابحث: المورد الألماني", "المورد الألماني"],
+    ["دور على مستشفى النيل", "مستشفى النيل"],
+    ["search: Nile Hospital", "Nile Hospital"],
+    ["find ventilator supplier", "ventilator supplier"],
+  ])("search: %s", (input, query) => {
+    expect(parseCommand(input)).toEqual({ type: "search", query });
+  });
+
+  it("captures policy drafts", () => {
+    expect(parseCommand("سجل سياسة: الخصم الأقصى ٧٪")).toEqual({ type: "policy", content: "الخصم الأقصى ٧٪" });
+    expect(parseCommand("policy: max discount 7%")).toEqual({ type: "policy", content: "max discount 7%" });
+  });
+
+  it("does not mistake words that start like commands", () => {
+    expect(parseCommand("دورة تدريبية للتمريض الأسبوع الجاي")).toBeNull();
+    expect(parseCommand("findings from the visit were good")).toBeNull();
+    expect(parseCommand("ابحث")).toBeNull();
+  });
+});
+
+describe("isQuestion", () => {
+  it.each([
+    "مستشفى النيل بتدفع بعد قد إيه؟",
+    "إيه خبرتنا مع المورد ده",
+    "مين الفني بتاع السونار",
+    "ضمان البطارية كام شهر",
+    "how long does the Italian supplier take",
+    "Nile hospital installation requirements?",
+  ])("question: %s", (q) => expect(isQuestion(q)).toBe(true));
+
+  it.each([
+    "مستشفى النيل محتاجة ١٠ أجهزة BiPAP",
+    "عندنا مشكلة في الشحن النهارده",
+    "Nile Hospital prefers Sunday deliveries",
+    "",
+  ])("statement: %s", (q) => expect(isQuestion(q)).toBe(false));
 });
