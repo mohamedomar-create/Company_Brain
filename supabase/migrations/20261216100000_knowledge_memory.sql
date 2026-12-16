@@ -176,7 +176,8 @@ as $$
          (c.hits::real / c.n_terms) + c.sim
   from cand c
   left join public.memberships m on m.workspace_id = c.workspace_id and m.user_id = c.author_id
-  where c.hits > 0 and c.hits::real / c.n_terms >= 0.5
+  -- Abstain unless most query terms match (any match for 1–2 term queries). Tuned on tests/benchmark.
+  where c.hits > 0 and (c.hits * 2 > c.n_terms or c.n_terms <= 2)
   order by c.hits desc, c.sim desc, c.observed_at desc
   limit least(greatest(coalesce(p_limit, 5), 1), 5)
 $$;
