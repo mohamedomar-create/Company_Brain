@@ -84,7 +84,7 @@ function Pipeline({ rows, d }: { rows: PipelineRow[]; d: Dict }) {
                 {list.filter((r) => r.currency && r.total_value != null).map((r) => (
                   <div key={r.currency}>{fmtMoney(r.total_value!, r.currency!, d)}</div>
                 ))}
-                {unknown > 0 && <div className="muted">{d.w.unknownCount(unknown)}</div>}
+                {unknown > 0 && <div className="muted">{d.w.unknownCount.replace("{n}", String(unknown))}</div>}
               </td>
             </tr>
           );
