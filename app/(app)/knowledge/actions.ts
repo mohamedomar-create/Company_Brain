@@ -34,7 +34,7 @@ export async function correctKnowledge(
 
 const reviewSchema = z.object({
   id: z.uuid(),
-  action: z.enum(["publish", "verify", "unverify", "approve_policy", "archive"]),
+  action: z.enum(["publish", "verify", "unverify", "approve_policy", "archive", "restore"]),
 });
 
 export async function reviewKnowledge(formData: FormData) {
