@@ -7,6 +7,13 @@ describe("i18n", () => {
     for (const lang of ["ar", "en"] as const)
       for (const v of Object.values(dictionaries[lang])) expect(String(v).trim()).not.toBe("");
   });
+  it("holds only plain data (it is passed to client components, which cannot receive functions)", () => {
+    const walk = (v: unknown, path: string): void => {
+      expect(typeof v, path).not.toBe("function");
+      if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+    };
+    for (const lang of ["ar", "en"] as const) walk(dictionaries[lang], lang);
+  });
   it("defaults to Arabic", () => {
     expect(parseLang(undefined)).toBe("ar");
     expect(parseLang("fr")).toBe("ar");
