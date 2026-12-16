@@ -5,13 +5,13 @@
 | M0 Plan | Approved 2026-12-08 (A–F accepted) | `docs/M0-PLAN.md` |
 | M1 Chat + foundation | **Approved 2026-12-16** (owner tested on phone, production) | See below |
 | M2 Knowledge memory | **Approved 2026-12-16** (owner tested on phone, production) | See below |
-| M3 Work engine | **Built, waiting for owner test** (migration not yet applied to Supabase) | See below |
+| M3 Work engine | **Built and deployed, waiting for owner test** | See below |
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
 
 ## M3 — what was built
 
-- Migration `20261217090000_work_engine.sql` (**not applied to Supabase yet**):
+- Migration `20261216210932_work_engine.sql`, applied to Supabase on 2026-12-16 (checked after applying: all 18 functions are identical to the tested ones by hash; the 5 new tables have RLS on, are read-only for members and closed to anonymous users):
   - Directory: `accounts` (customers) and `products` with aliases; duplicate names (after Arabic normalization) return the existing entry. `match_directory()` finds names/aliases as whole words, longest first.
   - `opportunities` (stage identified → qualified → quotation → negotiation → won/lost, value only with a currency, next action or a reason for none) and `tasks` (pending acknowledgment when assigned by a manager, open, in progress, done, cancelled; `due_on` null = unscheduled).
   - `pending_actions`: one open clarification per user, claimed once.
@@ -27,7 +27,7 @@
 - With an AI provider (none yet): the model may propose an opportunity or task; the server keeps only names, numbers and date words that appear in the message, and asks when unsure.
 - New screens: **شغلي** (tasks grouped: waiting for acknowledgment, overdue, today, upcoming, no date; buttons acknowledge/start/done/cancel/reschedule; opportunities with stage moves and edits; add forms) and **متابعة الشغل** for managers/admins (pipeline per currency, overdue tasks, opportunities without update for 14 days or with a passed next-action date). Admin page: **العملاء والمنتجات**.
 
-## M3 gate — actual results (2026-12-16, before applying the migration)
+## M3 gate — actual results (2026-12-16)
 
 | Gate item | Evidence | Result |
 |---|---|---|
