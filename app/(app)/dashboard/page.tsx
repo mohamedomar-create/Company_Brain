@@ -1,0 +1,289 @@
+import { randomUUID } from "node:crypto";
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { addDays, cairoToday } from "@/lib/domain/dates";
+import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
+import { currentMember, supabaseServer } from "@/lib/supabase/server";
+import {
+  briefing, clusters, facts, stageCounts, teamRows, weekly,
+  type DEntry, type DNote, type DOpp, type DPerson, type DTask,
+} from "@/lib/dashboard/build";
+import { IconChevron, IconPlus } from "@/components/icons";
+import {
+  Flash, OPP_COLS, initial, OppItem, TaskItem, canManage, fmtDay, fmtMoney, type OppRow, type People, type TaskRow, type Viewer,
+} from "@/components/work";
+import { createTask } from "../work/actions";
+import { reviewKnowledge } from "../knowledge/actions";
+
+type PipelineRow = { stage: string; currency: string | null; opportunities: number; with_value: number; total_value: number | null };
+const LIMIT = 8;
+
+/** Owner/manager view of everything the team recorded. Every row is read through RLS (managers: their department). */
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const member = await currentMember();
+  if (!member) redirect("/login");
+  const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
+  const d = t(lang);
+  if (member.role === "employee") {
+    return <main className="page"><div className="page-inner"><p className="notice">{d.w.managersOnly}</p></div></main>;
+  }
+  const sp = await searchParams;
+  const sb = await supabaseServer();
+  const today = cairoToday();
+  const since = `${addDays(today, -56)}T00:00:00Z`;
+
+  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ] = await Promise.all([
+    sb.from("tasks").select("id, title, due_on, status, version, assignee_id, creator_id, opportunity_id, updated_at, done_at")
+      .or(`status.in.(pending_ack,open,in_progress),done_at.gte.${since}`).limit(2000),
+    sb.from("opportunities").select(`${OPP_COLS}, account_id, product_id, created_at`).limit(2000),
+    sb.from("knowledge_items").select("id, title, content, kind, status, author_id, created_at")
+      .in("status", ["draft", "published"]).order("created_at", { ascending: false }).limit(1000),
+    sb.from("accounts").select("id, name, aliases").limit(1000),
+    sb.from("products").select("id, name, aliases").limit(1000),
+    sb.from("memberships").select("user_id, display_name, department, active").order("display_name"),
+    sb.rpc("pipeline_summary"),
+  ]);
+  const tasks = (tasksQ.data ?? []) as DTask[];
+  const opps = (oppsQ.data ?? []) as unknown as (DOpp & OppRow)[];
+  const notes = (notesQ.data ?? []) as DNote[];
+  const people = (peopleQ.data ?? []) as DPerson[];
+  const pipe = (pipeQ.data ?? []) as PipelineRow[];
+  const peopleMap: People = new Map(people.map((p) => [p.user_id, { name: p.display_name, department: p.department }]));
+  const me = people.find((p) => p.user_id === member.userId);
+  const v: Viewer = { userId: member.userId, role: member.role, department: me?.department ?? null };
+  const isAdmin = member.role === "admin";
+  const team = people.filter((p) => isAdmin || canManage(v, p.user_id, peopleMap));
+
+  const f = facts({ today, tasks, opps, notes });
+  const money = Object.entries(pipe.reduce<Record<string, number>>((acc, r) => {
+    if (r.currency && r.total_value != null) acc[r.currency] = (acc[r.currency] ?? 0) + Number(r.total_value);
+    return acc;
+  }, {})).map(([c, val]) => fmtMoney(Math.round(val * 100) / 100, c, d));
+  const unknown = pipe.reduce((n, r) => n + (r.opportunities - r.with_value), 0);
+  const overdueBy = [...new Set(f.overdue.map((x) => x.assignee_id))].map((id) => peopleMap.get(id)?.name ?? "—").slice(0, 2);
+  const story = briefing(lang, f, money, overdueBy, isAdmin);
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Africa/Cairo" }).format(new Date()));
+  const hello = (hour < 12 ? d.dash.morning : d.dash.evening).replace("{name}", member.displayName.split(" ")[0]);
+  const stages = stageCounts(f.openOpps);
+  const maxStage = Math.max(1, ...stages.map((s) => s.count));
+  const rows = teamRows({ today, people: team, tasks, opps });
+  const byCustomer = clusters({ entries: (accountsQ.data ?? []) as DEntry[], key: "account_id", opps, tasks, notes });
+  const byProduct = clusters({ entries: (productsQ.data ?? []) as DEntry[], key: "product_id", opps, tasks, notes });
+  const weeks = weekly({ today, tasks, opps, notes });
+  const maxWeek = Math.max(1, ...weeks.map((w) => w.count));
+  const kinds = Object.entries(notes.reduce<Record<string, number>>((acc, n) => ({ ...acc, [n.kind]: (acc[n.kind] ?? 0) + 1 }), {}))
+    .sort((a, b) => b[1] - a[1]);
+  const decisions = f.overdue.length + f.stale.length + (isAdmin ? f.drafts.length : 0);
+  const assignable = team.filter((p) => p.active && p.user_id !== member.userId);
+
+  return (
+    <main className="page">
+      <div className="page-inner wide">
+        <h1 className="visually-hidden">{d.dash.title}</h1>
+        <section className="briefing" aria-label={d.dash.title}>
+          <p className="hello">{hello}</p>
+          <p className="story">
+            {story.map((s, i) => s.href
+              ? <a key={i} href={s.href} className={s.hot ? "hot" : undefined}>{s.text}</a>
+              : <span key={i}>{s.text}</span>)}
+          </p>
+        </section>
+        <Flash d={d} sp={sp} />
+
+        <div className="grid-2">
+          <section className="sheet" id="decide">
+            <div className="sheet-head"><h2>{d.dash.decide} <span className="count">{decisions}</span></h2></div>
+            {decisions === 0 && <div className="empty-state"><p>{d.dash.decideEmpty}</p></div>}
+            {f.overdue.length > 0 && (
+              <>
+                <h3 className="group-label overdue">{d.dash.overdueTask} <span className="count">{f.overdue.length}</span></h3>
+                <ul className="list">
+                  {f.overdue.slice(0, LIMIT).map((x) => (
+                    <TaskItem key={x.id} t={x as TaskRow} d={d} v={v} people={peopleMap} back="/dashboard" />
+                  ))}
+                </ul>
+              </>
+            )}
+            {f.stale.length > 0 && (
+              <>
+                <h3 className="group-label today">{d.dash.staleOpp} <span className="count">{f.stale.length}</span></h3>
+                <ul className="list">
+                  {(f.stale as (DOpp & OppRow)[]).slice(0, LIMIT).map((o) => (
+                    <OppItem key={o.id} o={o} d={d} v={v} people={peopleMap} back="/dashboard" showUpdated />
+                  ))}
+                </ul>
+              </>
+            )}
+            {isAdmin && f.drafts.length > 0 && (
+              <>
+                <h3 className="group-label">{d.dash.reviewNote} <span className="count">{f.drafts.length}</span></h3>
+                <ul className="list">
+                  {f.drafts.slice(0, LIMIT).map((n) => (
+                    <li key={n.id} className="item">
+                      <span className="lead" aria-hidden>i</span>
+                      <Link className="title" href={`/knowledge?item=${n.id}`}>{n.title}</Link>
+                      <span className="meta">{peopleMap.get(n.author_id)?.name ?? "—"} <span>{fmtDay(n.created_at.slice(0, 10), d)}</span></span>
+                      <div className="row-actions">
+                        <form action={reviewKnowledge}>
+                          <input type="hidden" name="id" value={n.id} />
+                          <input type="hidden" name="back" value="/dashboard" />
+                          <button className="btn small" name="action" value={n.kind === "policy_draft" ? "approve_policy" : "publish"}>
+                            {n.kind === "policy_draft" ? d.kActions.approve_policy : d.dash.publish}
+                          </button>
+                        </form>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {assignable.length > 0 && (
+              <details className="add" style={{ marginTop: 16 }}>
+                <summary className="btn ghost"><IconPlus />{d.dash.assign}</summary>
+                <form action={createTask} className="form-grid">
+                  <input type="hidden" name="key" value={randomUUID()} />
+                  <input type="hidden" name="back" value="/dashboard" />
+                  <label>{d.w.taskTitle}<input className="input" name="title" required maxLength={300} dir="auto" /></label>
+                  <label>{d.w.assignee}
+                    <select className="input" name="assignee" required defaultValue="">
+                      <option value="" disabled>…</option>
+                      {assignable.map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+                    </select>
+                  </label>
+                  <label>{d.w.due}<input className="input" type="date" name="due" min={today} /></label>
+                  <div><button className="btn">{d.w.create}</button></div>
+                </form>
+              </details>
+            )}
+          </section>
+
+          <div style={{ display: "grid", gap: 20 }}>
+            <section className="sheet" id="pipeline">
+              <div className="sheet-head"><h2>{d.dash.pipeline} <span className="count">{f.openOpps.length}</span></h2></div>
+              {f.openOpps.length === 0 ? <div className="empty-state"><p>{d.dash.pipelineEmpty}</p></div> : (
+                <>
+                  <div className="pipeline" data-testid="pipeline">
+                    {stages.map((s) => (
+                      <div key={s.stage} className="stage-row">
+                        <span>{d.w.stage[s.stage]}</span>
+                        <span className="bar" aria-hidden><span style={{ width: `${(s.count / maxStage) * 100}%`, opacity: s.count ? 1 : 0 }} /></span>
+                        <b>{s.count}</b>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="totals">
+                    {money.map((m) => <div key={m}><b>{m}</b><span className="muted">{d.w.total}</span></div>)}
+                    {unknown > 0 && <div><b>{unknown}</b><span className="muted">{d.w.unknownCount.replace("{n} ", "")}</span></div>}
+                  </div>
+                </>
+              )}
+            </section>
+            <section className="sheet">
+              <div className="sheet-head"><h2>{d.dash.activity}</h2></div>
+              <div className="spark" aria-hidden>
+                {weeks.map((w, i) => (
+                  <span key={w.start} className={i === weeks.length - 1 ? "now" : undefined} style={{ height: `${(w.count / maxWeek) * 100}%` }} title={`${w.count}`} />
+                ))}
+              </div>
+              <div className="spark-labels" aria-hidden>{weeks.map((w) => <span key={w.start}>{w.count}</span>)}</div>
+              <p className="muted" style={{ margin: "10px 0 0" }}>{d.dash.activityHint}</p>
+              <table className="visually-hidden">
+                <tbody>{weeks.map((w) => <tr key={w.start}><td>{w.start}</td><td>{w.count}</td></tr>)}</tbody>
+              </table>
+            </section>
+          </div>
+        </div>
+
+        <section className="sheet" id="team">
+          <div className="sheet-head"><h2>{d.dash.team} <span className="count">{rows.length}</span></h2></div>
+          <div style={{ overflowX: "auto" }}>
+            <table className="table">
+              <thead><tr>
+                <th>{d.dash.person}</th><th className="num">{d.dash.openTasks}</th><th className="num">{d.dash.overdueCol}</th>
+                <th className="num">{d.dash.doneWeek}</th><th className="num">{d.dash.openOpps}</th><th>{d.dash.lastSeen}</th>
+              </tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.name}</td>
+                    <td className="num">{r.open}</td>
+                    <td className={`num ${r.overdue ? "hot" : ""}`}>{r.overdue}</td>
+                    <td className="num">{r.doneWeek}</td>
+                    <td className="num">{r.opps}</td>
+                    <td className="muted">{r.last ? fmtDay(r.last.slice(0, 10), d) : d.dash.never}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div className="grid-2">
+          <Clusters title={d.dash.byCustomer} list={byCustomer} d={d} />
+          <Clusters title={d.dash.byProduct} list={byProduct} d={d} />
+        </div>
+
+        <section className="sheet">
+          <div className="sheet-head"><h2>{d.dash.byTopic} <span className="count">{notes.length}</span></h2><Link className="btn ghost small" href="/knowledge">{d.dash.open}</Link></div>
+          {kinds.length === 0 ? <div className="empty-state"><p>{d.dash.groupEmpty}</p></div> : (
+            <div className="stats">
+              {kinds.map(([k, n]) => <div key={k} className="stat">{d.kKind[k as keyof Dict["kKind"]] ?? k}<b>{n}</b></div>)}
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Clusters({ title, list, d }: { title: string; list: ReturnType<typeof clusters>; d: Dict }) {
+  const sep = d.dateLocale.startsWith("ar") ? "، " : ", ";
+  return (
+    <section className="sheet">
+      <div className="sheet-head"><h2>{title} <span className="count">{list.length}</span></h2></div>
+      {list.length === 0 ? <div className="empty-state"><p>{d.dash.groupEmpty}</p></div> : (
+        <ul className="list">
+          {list.slice(0, 12).map((c) => (
+            <li key={c.id} style={{ padding: 0 }}>
+              <details className="cluster">
+                <summary>
+                  <span className="lead" style={{ width: 30, height: 30, borderRadius: 10, background: "var(--nile-soft)", color: "var(--nile)", display: "grid", placeItems: "center", fontWeight: 600 }} aria-hidden>
+                    {initial(c.name)}
+                  </span>
+                  <span>
+                    <span className="name">{c.name}</span>
+                    <span className="muted" style={{ display: "block" }}>
+                      {[c.opps.length && `${c.opps.length} ${d.dash.opps}`, c.tasks.length && `${c.tasks.length} ${d.dash.tasks}`,
+                        c.notes.length && `${c.notes.length} ${d.dash.notes}`].filter(Boolean).join(sep)}
+                    </span>
+                  </span>
+                  <IconChevron />
+                </summary>
+                <div className="cluster-body">
+                  {c.opps.slice(0, 6).map((o) => (
+                    <div key={o.id} className="line">
+                      <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span>{" "}
+                      {o.description}{o.quantity != null ? ` (${o.quantity})` : ""}
+                    </div>
+                  ))}
+                  {c.tasks.slice(0, 4).map((x) => (
+                    <div key={x.id} className="line">
+                      <span className="badge">{x.due_on ? fmtDay(x.due_on, d) : d.w.noDue}</span> {x.title}
+                    </div>
+                  ))}
+                  {c.notes.slice(0, 6).map((n) => (
+                    <div key={n.id} className="line">
+                      <span className={`badge ${n.status === "draft" ? "draft" : "published"}`}>{d.kKind[n.kind as keyof Dict["kKind"]] ?? n.kind}</span>{" "}
+                      <Link href={`/knowledge?item=${n.id}`}>{n.title}</Link>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -1,4 +1,5 @@
 import { ConfirmButton } from "@/components/confirm-button";
+import { IconCheck } from "@/components/icons";
 import { cairoToday } from "@/lib/domain/dates";
 import { stageMoves, taskActions, type Stage, type TaskStatus } from "@/lib/domain/work";
 import type { Dict } from "@/lib/i18n";
@@ -31,11 +32,17 @@ export const fmtDay = (iso: string, d: Dict) =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString(d.dateLocale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 export const fmtMoney = (v: number, c: string, d: Dict) => `${Number(v).toLocaleString(d.dateLocale, { maximumFractionDigits: 2 })} ${c}`;
 
+/** First letter of a name, skipping "مستشفى"/"hospital" and the Arabic article, so «مستشفى الحياة» shows «ح». */
+export function initial(name: string) {
+  const core = name.replace(/^(مستشف[ىي]|hospital|clinic|عيادة)\s+/iu, "").replace(/^ال(?=\S{2,})/u, "");
+  return (core || name).slice(0, 1);
+}
+
 export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: Dict; v: Viewer; people: People; back?: string }) {
   const today = cairoToday();
   const viewer = { isAssignee: t.assignee_id === v.userId, isCreator: t.creator_id === v.userId, canManage: canManage(v, t.assignee_id, people) };
   const actions = taskActions(t.status, viewer);
-  const overdue = !!t.due_on && t.due_on < today;
+  const due = t.due_on ? (t.due_on < today ? "overdue" : t.due_on === today ? "today" : "") : "";
   const hidden = (
     <>
       <input type="hidden" name="id" value={t.id} />
@@ -43,43 +50,58 @@ export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: D
       <input type="hidden" name="back" value={back} />
     </>
   );
+  const canReschedule = viewer.isAssignee || viewer.isCreator;
+  const hasMore = actions.includes("start") || actions.includes("complete") || actions.includes("cancel") || canReschedule;
   return (
-    <li className="task" data-testid="task">
+    <li className="item" data-testid="task">
+      {actions.includes("complete") ? (
+        <form action={taskAction} style={{ gridRow: "span 3" }}>
+          {hidden}
+          <button className="tick" name="action" value="complete" title={d.ui.markDone} aria-label={`${d.ui.markDone}: ${t.title}`}>
+            <IconCheck />
+          </button>
+        </form>
+      ) : <span className="lead" aria-hidden>•</span>}
       <span className="title">{t.title}</span>
-      <span className="badges">
-        <span className={`badge ${overdue ? "overdue" : ""}`}>{t.due_on ? fmtDay(t.due_on, d) : d.w.noDue}</span>
-        <span className="badge">{d.w.taskStatus[t.status]}</span>
-        {t.assignee_id !== v.userId && <span className="badge">{people.get(t.assignee_id)?.name ?? "—"}</span>}
-        {t.creator_id !== t.assignee_id && t.assignee_id === v.userId && (
-          <span className="badge">{d.w.assignedBy} {people.get(t.creator_id)?.name ?? "—"}</span>
-        )}
+      <span className="meta">
+        <span className={`badge ${due}`}>{t.due_on ? fmtDay(t.due_on, d) : d.w.noDue}</span>
+        {t.status !== "open" && <span className={`badge ${t.status === "pending_ack" ? "attention" : "nile"}`}>{d.w.taskStatus[t.status]}</span>}
+        {t.assignee_id !== v.userId && <span>{people.get(t.assignee_id)?.name ?? "—"}</span>}
+        {t.creator_id !== t.assignee_id && t.assignee_id === v.userId && <span>{d.w.assignedBy} {people.get(t.creator_id)?.name ?? "—"}</span>}
       </span>
-      <div className="actions">
-        {actions.filter((a) => a === "acknowledge" || a === "start").map((a) => (
-          <form key={a} action={taskAction}>{hidden}<button className="btn small" name="action" value={a}>{d.w.taskActions[a]}</button></form>
-        ))}
-        {actions.includes("complete") && (
-          <form action={taskAction} className="inline-form">
-            {hidden}
-            <input className="input" name="note" maxLength={1000} placeholder={d.w.completeNote} aria-label={d.w.completeNote} dir="auto" />
-            <button className="btn small" name="action" value="complete">{d.w.taskActions.complete}</button>
-          </form>
+      <div className="row-actions">
+        {actions.includes("acknowledge") && (
+          <form action={taskAction}>{hidden}<button className="btn small" name="action" value="acknowledge">{d.w.taskActions.acknowledge}</button></form>
         )}
-        {(viewer.isAssignee || viewer.isCreator) && (
-          <details>
-            <summary>{d.w.taskActions.reschedule}</summary>
-            <form action={taskAction} className="inline-form">
-              {hidden}
-              <input className="input" type="date" name="due" defaultValue={t.due_on ?? ""} aria-label={d.w.due} />
-              <button className="btn small ghost" name="action" value="reschedule">{d.w.save}</button>
-            </form>
+        {hasMore && (
+          <details className="more">
+            <summary>{d.ui.more}</summary>
+            <div className="more-body">
+              {actions.includes("start") && (
+                <form action={taskAction}>{hidden}<button className="btn ghost small" name="action" value="start">{d.w.taskActions.start}</button></form>
+              )}
+              {actions.includes("complete") && (
+                <form action={taskAction} className="inline-form">
+                  {hidden}
+                  <input className="input" name="note" maxLength={1000} placeholder={d.w.completeNote} aria-label={d.w.completeNote} dir="auto" />
+                  <button className="btn ghost small" name="action" value="complete">{d.w.taskActions.complete}</button>
+                </form>
+              )}
+              {canReschedule && (
+                <form action={taskAction} className="inline-form">
+                  {hidden}
+                  <input className="input" type="date" name="due" defaultValue={t.due_on ?? ""} aria-label={d.w.due} />
+                  <button className="btn ghost small" name="action" value="reschedule">{d.w.taskActions.reschedule}</button>
+                </form>
+              )}
+              {actions.includes("cancel") && (
+                <form action={taskAction}>
+                  {hidden}
+                  <ConfirmButton label={d.w.taskActions.cancel} confirmText={d.w.confirmCancel} name="action" value="cancel" />
+                </form>
+              )}
+            </div>
           </details>
-        )}
-        {actions.includes("cancel") && (
-          <form action={taskAction}>
-            {hidden}
-            <ConfirmButton label={d.w.taskActions.cancel} confirmText={d.w.confirmCancel} name="action" value="cancel" />
-          </form>
         )}
       </div>
     </li>
@@ -90,6 +112,7 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
   o: OppRow; d: Dict; v: Viewer; people: People; back?: string; showUpdated?: boolean;
 }) {
   const editable = canManage(v, o.owner_id, people) && o.stage !== "won" && o.stage !== "lost";
+  const name = o.account?.name ?? "—";
   const hidden = (
     <>
       <input type="hidden" name="id" value={o.id} />
@@ -98,57 +121,58 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
     </>
   );
   return (
-    <li className="opp" data-testid="opp">
-      <span className="title">{o.account?.name ?? "—"} · {o.description}</span>
-      <span className="badges">
-        <span className={`badge ${o.stage}`}>{d.w.stage[o.stage]}</span>
-        {o.product && <span className="badge">{o.product.name}</span>}
-        {o.quantity != null && <span className="badge">{d.w.quantity} {o.quantity}</span>}
-        <span className="badge">{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
-        {o.owner_id !== v.userId && <span className="badge">{people.get(o.owner_id)?.name ?? "—"}</span>}
+    <li className="item" data-testid="opp">
+      <span className="lead" aria-hidden>{initial(name)}</span>
+      <span className="title">{name} <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span></span>
+      <span className="meta">
+        <span style={{ color: "var(--ink)" }}>{o.description}</span>
+        {o.quantity != null && <span>{d.w.quantity} {o.quantity}</span>}
+        <span>{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
+        {o.owner_id !== v.userId && <span>{people.get(o.owner_id)?.name ?? "—"}</span>}
       </span>
-      {(o.next_action || o.no_next_reason) && (
-        <span className="muted">
-          {o.next_action ? `${d.w.nextAction}: ${o.next_action}${o.next_action_date ? ` · ${fmtDay(o.next_action_date, d)}` : ""}` : o.no_next_reason}
-        </span>
-      )}
-      {showUpdated && <span className="muted">{d.w.lastUpdate}: {fmtDay(o.updated_at.slice(0, 10), d)}</span>}
-      {editable && (
-        <div className="actions">
-          <details>
-            <summary>{d.w.moveTo}…</summary>
-            <form action={moveStage} className="stack">
-              {hidden}
-              <select className="input" name="stage" aria-label={d.w.moveTo} defaultValue="">
-                <option value="" disabled>{d.w.moveTo}…</option>
-                {stageMoves(o.stage).map((m) => <option key={m.to} value={m.to}>{d.w.stage[m.to]}</option>)}
-              </select>
-              <input className="input" name="reason" maxLength={500} placeholder={d.w.reason} aria-label={d.w.reason} dir="auto" />
-              <input className="input" name="outcome" maxLength={500} placeholder={d.w.outcome} aria-label={d.w.outcome} dir="auto" />
-              <ConfirmButton className="btn small" label={d.w.move} confirmText={d.w.confirmClose}
-                onlyIf={{ field: "stage", values: ["won", "lost"] }} />
-            </form>
+      <div className="row-actions">
+        {(o.next_action || o.no_next_reason) && (
+          <span className={`badge ${o.next_action_date && o.next_action_date < cairoToday() ? "overdue" : ""}`}>
+            {o.next_action ? `${d.w.nextAction}: ${o.next_action}${o.next_action_date ? `${d.dateLocale.startsWith("ar") ? "، " : ", "}${fmtDay(o.next_action_date, d)}` : ""}` : o.no_next_reason}
+          </span>
+        )}
+        {showUpdated && <span className="muted">{d.w.lastUpdate}: {fmtDay(o.updated_at.slice(0, 10), d)}</span>}
+        {editable && (
+          <details className="more">
+            <summary>{d.ui.more}</summary>
+            <div className="more-body">
+              <form action={moveStage} className="stack">
+                {hidden}
+                <label>{d.w.moveTo}
+                  <select className="input" name="stage" defaultValue="" required>
+                    <option value="" disabled>…</option>
+                    {stageMoves(o.stage).map((m) => <option key={m.to} value={m.to}>{d.w.stage[m.to]}</option>)}
+                  </select>
+                </label>
+                <label>{d.w.reason}<input className="input" name="reason" maxLength={500} dir="auto" /></label>
+                <label>{d.w.outcome}<input className="input" name="outcome" maxLength={500} dir="auto" /></label>
+                <div><ConfirmButton className="btn small" label={d.w.move} confirmText={d.w.confirmClose}
+                  onlyIf={{ field: "stage", values: ["won", "lost"] }} /></div>
+              </form>
+              <form action={updateOpportunity} className="form-grid">
+                {hidden}
+                <label>{d.w.description}<input className="input" name="description" required maxLength={1000} defaultValue={o.description} dir="auto" /></label>
+                <label>{d.w.quantity}<input className="input" name="quantity" type="number" min={1} defaultValue={o.quantity ?? ""} /></label>
+                <label>{d.w.value}<input className="input" name="value" type="number" min={0} step="0.01" defaultValue={o.value ?? ""} /></label>
+                <label>{d.w.currency}
+                  <select className="input" name="currency" defaultValue={o.currency ?? ""}>
+                    <option value="">{d.w.none}</option><option>EGP</option><option>USD</option><option>EUR</option>
+                  </select>
+                </label>
+                <label>{d.w.nextAction}<input className="input" name="nextAction" maxLength={300} defaultValue={o.next_action ?? ""} dir="auto" /></label>
+                <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" defaultValue={o.next_action_date ?? ""} /></label>
+                <label>{d.w.noNextReason}<input className="input" name="noNextReason" maxLength={300} defaultValue={o.no_next_reason ?? ""} dir="auto" /></label>
+                <div><button className="btn ghost small">{d.w.save}</button></div>
+              </form>
+            </div>
           </details>
-          <details>
-            <summary>{d.w.edit}</summary>
-            <form action={updateOpportunity} className="form-grid">
-              {hidden}
-              <label>{d.w.description}<input className="input" name="description" required maxLength={1000} defaultValue={o.description} dir="auto" /></label>
-              <label>{d.w.quantity}<input className="input" name="quantity" type="number" min={1} defaultValue={o.quantity ?? ""} /></label>
-              <label>{d.w.value}<input className="input" name="value" type="number" min={0} step="0.01" defaultValue={o.value ?? ""} /></label>
-              <label>{d.w.currency}
-                <select className="input" name="currency" defaultValue={o.currency ?? ""}>
-                  <option value="">{d.w.none}</option><option>EGP</option><option>USD</option><option>EUR</option>
-                </select>
-              </label>
-              <label>{d.w.nextAction}<input className="input" name="nextAction" maxLength={300} defaultValue={o.next_action ?? ""} dir="auto" /></label>
-              <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" defaultValue={o.next_action_date ?? ""} /></label>
-              <label>{d.w.noNextReason}<input className="input" name="noNextReason" maxLength={300} defaultValue={o.no_next_reason ?? ""} dir="auto" /></label>
-              <button className="btn small">{d.w.save}</button>
-            </form>
-          </details>
-        </div>
-      )}
+        )}
+      </div>
     </li>
   );
 }

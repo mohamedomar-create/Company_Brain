@@ -28,7 +28,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   const itemId = one(sp.item);
 
   return (
-    <main className="page">
+    <main className="page"><div className="page-inner">
       <h1>{d.kTitle}</h1>
       <Form action="/knowledge" className="search-row">
         <label className="visually-hidden" htmlFor="kq">{d.kSearch}</label>
@@ -38,7 +38,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
       {itemId && /^[0-9a-f-]{36}$/i.test(itemId)
         ? <Detail sb={sb} d={d} lang={lang} member={member} id={itemId} error={one(sp.error) as KnowledgeError | undefined} />
         : <List sb={sb} d={d} lang={lang} member={member} q={one(sp.q)} />}
-    </main>
+    </div></main>
   );
 }
 

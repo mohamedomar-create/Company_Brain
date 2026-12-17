@@ -2,20 +2,26 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 import { missingConfig } from "@/lib/setup-check";
+import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import "./globals.css";
+
+// One family for Arabic and Latin: harmonious in mixed sentences ("١٠ أجهزة BiPAP"). Self-hosted at build time.
+const plex = IBM_Plex_Sans_Arabic({
+  subsets: ["arabic", "latin"], weight: ["400", "500", "600"], display: "swap", variable: "--font-plex",
+});
 
 export const metadata: Metadata = {
   title: "Company Brain",
   description: "Private company memory and follow-up assistant",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0f5257" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0d5c61" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
   const missing = missingConfig();
   return (
-    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={plex.variable}>
       <body>{missing.length > 0 ? <SetupNeeded missing={missing} /> : children}</body>
     </html>
   );

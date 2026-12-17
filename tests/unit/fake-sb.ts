@@ -27,7 +27,7 @@ export function fakeSb(
       queries.push(q);
       const rows = () => { const t = tables[table]; return typeof t === "function" ? t(q) : (t ?? []); };
       const builder: Record<string, unknown> = {};
-      for (const op of ["select", "eq", "in", "not", "gt", "gte", "lt", "order", "limit", "is"]) {
+      for (const op of ["select", "eq", "in", "not", "gt", "gte", "lt", "order", "limit", "is", "or"]) {
         builder[op] = (...a: unknown[]) => { q.ops.push([op, a]); return builder; };
       }
       builder.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
