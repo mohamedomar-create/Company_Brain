@@ -54,6 +54,7 @@ describe("opportunities from chat (no AI)", () => {
     });
     expect(out.meta.cards?.map((c) => c.type)).toEqual(["opportunity", "task"]);
     expect(out.content).toContain("الخميس");
+    expect(out.content).toContain("سجلت فرصة — مستشفى النيل محتاجة"); // name not repeated
   });
 
   it("asks for the customer when none is recognised, then creates it from the typed name", async () => {
@@ -146,9 +147,11 @@ describe("lists and corrections", () => {
       { id: "t1", title: "a", due_on: "2026-12-15", status: "open", assignee_id: "u" },
       { id: "t2", title: "b", due_on: "2026-12-16", status: "open", assignee_id: "u" },
       { id: "t3", title: "c", due_on: null, status: "pending_ack", assignee_id: "u" },
+      { id: "t4", title: "d", due_on: "2026-12-18", status: "open", assignee_id: "u" },
     ] });
     const out = await handleMessage(w.sb, ctx, "m1", "مهامي النهارده");
-    expect(out.content).toContain("عندك 3 مهمة");
+    expect(out.content).toContain("عندك 4 مهمة");
+    expect(out.content).toContain("الجاية: 1");
     expect(out.content).toContain("النهارده: 1");
     expect(out.content).toContain("متأخرة: 1");
     expect(out.content).toContain("مستنية تأكيدك: 1");

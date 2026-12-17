@@ -258,11 +258,12 @@ export async function listWork(sb: SupabaseClient, ctx: Ctx, list: "my_tasks" | 
   if (!tasks.length) return { status: "done", content: w.noTasks, meta: {} };
   const overdue = tasks.filter((t) => t.due_on && t.due_on < today).length;
   const dueToday = tasks.filter((t) => t.due_on === today).length;
+  const upcoming = tasks.filter((t) => t.due_on && t.due_on > today).length;
   const unscheduled = tasks.filter((t) => !t.due_on).length;
   const pending = tasks.filter((t) => t.status === "pending_ack").length;
   return {
     status: "done",
-    content: w.tasksSummary({ total: tasks.length, overdue, dueToday, unscheduled, pending }),
+    content: w.tasksSummary({ total: tasks.length, overdue, dueToday, upcoming, unscheduled, pending }),
     meta: { cards: tasks.slice(0, 10).map((t) => ({ type: "task", id: t.id, title: t.title, due_on: t.due_on, status: t.status })) },
   };
 }
