@@ -6,10 +6,11 @@ import { addDays, cairoToday } from "@/lib/domain/dates";
 import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import {
-  briefing, clusters, facts, stageCounts, teamRows, weekly,
+  briefing, clusters, facts, weekReport, stageCounts, teamRows, weekly,
   type DEntry, type DNote, type DOpp, type DPerson, type DTask,
 } from "@/lib/dashboard/build";
 import { IconChevron, IconPlus } from "@/components/icons";
+import { PrintButton } from "@/components/print-button";
 import {
   Flash, OPP_COLS, initial, OppItem, TaskItem, canManage, fmtDay, fmtMoney, type OppRow, type People, type TaskRow, type Viewer,
 } from "@/components/work";
@@ -68,6 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const stages = stageCounts(f.openOpps);
   const maxStage = Math.max(1, ...stages.map((s) => s.count));
   const rows = teamRows({ today, people: team, tasks, opps });
+  const report = weekReport({ today, people: team, tasks, opps, notes });
   const byCustomer = clusters({ entries: (accountsQ.data ?? []) as DEntry[], key: "account_id", opps, tasks, notes });
   const byProduct = clusters({ entries: (productsQ.data ?? []) as DEntry[], key: "product_id", opps, tasks, notes });
   const weeks = weekly({ today, tasks, opps, notes });
@@ -194,6 +196,35 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             </section>
           </div>
         </div>
+
+        <section className="sheet" id="report">
+          <div className="sheet-head"><h2>{d.dash.report}</h2><PrintButton label={d.dash.print} /></div>
+          <p className="muted" style={{ margin: "4px 0 12px" }}>{d.dash.reportHint}</p>
+          <div className="report">
+            {report.map((r) => (
+              <article key={r.id} className="report-person">
+                <h3>{r.name}</h3>
+                <p className="report-counts">
+                  <span><b>{r.notes}</b> {d.dash.savedNotes}</span>
+                  <span><b>{r.opps}</b> {d.dash.newOpps}</span>
+                  <span><b>{r.done}</b> {d.dash.doneTasks}</span>
+                </p>
+                {r.lines.length === 0 ? <p className="muted">{d.dash.nothingYet}</p> : (
+                  <ul>
+                    {r.lines.slice(0, 6).map((l) => (
+                      <li key={`${l.kind}-${l.id}`}>
+                        <span className={`badge ${l.kind === "note" ? "" : l.kind === "opp" ? "nile" : "done"}`}>
+                          {l.kind === "note" ? d.dash.lineNote : l.kind === "opp" ? d.dash.lineOpp : d.dash.lineDone}
+                        </span>{" "}
+                        {l.kind === "note" ? <Link href={`/knowledge?item=${l.id}`} dir="auto">{l.text}</Link> : <span dir="auto">{l.text}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
 
         <section className="sheet" id="team">
           <div className="sheet-head"><h2>{d.dash.team} <span className="count">{rows.length}</span></h2></div>
