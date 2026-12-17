@@ -42,5 +42,9 @@ export async function reviewKnowledge(formData: FormData) {
   const sb = await supabaseServer();
   const { error } = await sb.rpc("review_knowledge", { p_id: id, p_action: action });
   revalidatePath("/knowledge");
+  if (formData.get("back") === "/dashboard") {
+    revalidatePath("/dashboard");
+    redirect(`/dashboard?${error ? `error=${errorCode(error.message)}` : "ok=updated"}#decide`);
+  }
   redirect(`/knowledge?item=${id}${error ? `&error=${errorCode(error.message)}` : ""}`);
 }

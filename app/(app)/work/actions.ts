@@ -16,12 +16,13 @@ const opt = (max: number) => z.string().trim().max(max).transform((v) => v || nu
 const day = z.string().trim().transform((v) => v || null).pipe(z.iso.date().nullable());
 const back = (path: string, result: { ok?: string; error?: string }): never => {
   revalidatePath("/work");
-  revalidatePath("/manage");
+  revalidatePath("/dashboard");
   const q = result.error ? `error=${result.error}` : `ok=${result.ok}`;
   redirect(`${path}${path.includes("?") ? "&" : "?"}${q}`);
 };
 const field = (f: FormData, k: string) => (f.get(k) as string | null) ?? "";
-const backTo = (f: FormData) => (field(f, "back") === "/manage" ? "/manage" : "/work");
+const BACK = ["/work", "/work?tab=opps", "/dashboard"];
+const backTo = (f: FormData) => (BACK.includes(field(f, "back")) ? field(f, "back") : "/work");
 
 // ───────────── tasks ─────────────
 
@@ -75,23 +76,23 @@ export async function createOpportunity(f: FormData) {
   const p = oppSchema.safeParse(Object.fromEntries(
     ["key", "account", "newAccount", "product", "description", "quantity", "value", "currency", "followUp", "followDue"]
       .map((k) => [k, field(f, k)])));
-  if (!p.success) back("/work", { error: "invalid" });
+  if (!p.success) back("/work?tab=opps", { error: "invalid" });
   const v = p.data!;
-  if (v.value != null && !v.currency) back("/work", { error: "invalid" });
+  if (v.value != null && !v.currency) back("/work?tab=opps", { error: "invalid" });
   const sb = await supabaseServer();
   let accountId = v.account || null;
   if (!accountId && v.newAccount) {
     const { data, error } = await sb.rpc("create_account", { p_name: v.newAccount, p_aliases: [], p_location: null });
-    if (error || !data) back("/work", { error: errorCode(error?.message ?? "") });
+    if (error || !data) back("/work?tab=opps", { error: errorCode(error?.message ?? "") });
     accountId = data.id;
   }
-  if (!accountId) back("/work", { error: "invalid" });
+  if (!accountId) back("/work?tab=opps", { error: "invalid" });
   const { data, error } = await sb.rpc("create_opportunity", {
     p_source_message_id: null, p_key: v.key, p_account_id: accountId, p_product_id: v.product || null,
     p_description: v.description, p_quantity: v.quantity, p_value: v.value, p_currency: v.value == null ? null : v.currency,
     p_followup_title: v.followUp ?? (v.followDue ? v.description.slice(0, 300) : null), p_followup_due: v.followDue,
   });
-  back("/work", error ? { error: errorCode(error.message) } : { ok: data?.duplicate ? "duplicate" : "created" });
+  back("/work?tab=opps", error ? { error: errorCode(error.message) } : { ok: data?.duplicate ? "duplicate" : "created" });
 }
 
 const editSchema = z.object({

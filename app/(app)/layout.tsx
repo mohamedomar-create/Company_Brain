@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
-import { NavLinks } from "@/components/nav-links";
+import { NavLinks, type NavItem } from "@/components/nav-links";
 import { logout, setLanguage } from "../actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -15,30 +15,45 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     if (!data?.claims) redirect("/login");
     // Signed in but not an active member (deactivated): show nothing but a notice.
     return (
-      <main className="login">
+      <main className="login login-card">
         <p role="alert">{d.notMember}</p>
         <form action={logout}><button className="btn">{d.logout}</button></form>
       </main>
     );
   }
+  const links: NavItem[] = [
+    { href: "/chat", label: d.navChat, icon: "chat" },
+    { href: "/work", label: d.navWork, icon: "work" },
+    ...(member.role !== "employee" ? [{ href: "/dashboard", label: d.navDashboard, icon: "dashboard" as const }] : []),
+    { href: "/knowledge", label: d.navKnowledge, icon: "knowledge" },
+    ...(member.role === "admin" ? [{ href: "/admin", label: d.navAdmin, icon: "admin" as const }] : []),
+  ];
+  const brand = (
+    <span className="brand"><span className="brand-mark" aria-hidden>CB</span>{d.appName}</span>
+  );
+  const footer = (
+    <>
+      <form action={setLanguage}>
+        <input type="hidden" name="lang" value={lang === "ar" ? "en" : "ar"} />
+        <button>{d.switchLang}</button>
+      </form>
+      <form action={logout}><button>{d.logout}</button></form>
+    </>
+  );
   return (
     <div className="shell">
-      <header className="topbar">
-        <span className="title">{d.appName}</span>
-        <NavLinks links={[
-          { href: "/chat", label: d.navChat },
-          { href: "/work", label: d.navWork },
-          { href: "/knowledge", label: d.navKnowledge },
-          ...(member.role !== "employee" ? [{ href: "/manage", label: d.navManage }] : []),
-          ...(member.role === "admin" ? [{ href: "/admin", label: d.navAdmin }] : []),
-        ]} />
-        <form action={setLanguage}>
-          <input type="hidden" name="lang" value={lang === "ar" ? "en" : "ar"} />
-          <button>{d.switchLang}</button>
-        </form>
-        <form action={logout}><button>{d.logout}</button></form>
-      </header>
-      {children}
+      <aside className="rail">
+        {brand}
+        <NavLinks links={links} />
+        <div className="rail-foot">
+          <span className="muted" style={{ width: "100%", paddingInline: 10 }}>{member.displayName}</span>
+          {footer}
+        </div>
+      </aside>
+      <div className="main">
+        <header className="topbar">{brand}{footer}</header>
+        {children}
+      </div>
     </div>
   );
 }

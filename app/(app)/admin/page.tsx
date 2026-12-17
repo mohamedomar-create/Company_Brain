@@ -30,7 +30,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     `${Number(n ?? 0).toLocaleString(locale, { maximumFractionDigits: 2 })} EGP`;
 
   return (
-    <main className="page">
+    <main className="page"><div className="page-inner">
       <h1>{d.adminTitle}</h1>
 
       <section className="panel">
@@ -117,7 +117,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         </ul>
         <details><summary>+ {d.w.addProduct}</summary><DirForm kind="product" d={d} /></details>
       </section>
-    </main>
+    </div></main>
   );
 }
 

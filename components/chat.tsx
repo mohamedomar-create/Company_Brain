@@ -99,7 +99,19 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
   return (
     <section className="chat">
       <div className="messages" aria-live="polite">
-        {messages.length === 0 && <p className="empty">{d.emptyChat}</p>}
+        {messages.length === 0 && (
+          <div className="welcome">
+            <h1>{d.welcomeTitle}</h1>
+            <p>{d.welcomeText}</p>
+            <div className="examples">
+              {d.examples.map((x) => (
+                <button key={x.title} type="button" onClick={() => { setText(x.text); inputRef.current?.focus(); }}>
+                  <b>{x.title}</b><span>{x.text}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {messages.map((m) => (
           <div key={m.client_key + m.id} className={`bubble ${m.author === "user" ? "mine" : "brain"}`}
             data-testid={`msg-${m.author}`}>
@@ -126,7 +138,7 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
               </div>
             )}
             {m.meta?.cards?.filter((c) => c.type === "opportunity").map((c) => (
-              <Link key={c.id} href="/work#opps" className="card work" data-testid="opp-card">
+              <Link key={c.id} href="/work?tab=opps" className="card work" data-testid="opp-card">
                 💼 <b>{c.title}</b> · {c.description}
                 <span className="muted">
                   {c.quantity ? ` · ${d.w.quantity} ${c.quantity}` : ""}
@@ -163,19 +175,21 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
         ))}
         <div ref={endRef} />
       </div>
-      <div className="quick">
-        <button className="btn ghost small" onClick={() => { setText(d.qaNotePrefill); inputRef.current?.focus(); }}>{d.qaNote}</button>
-        <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaTasks)}>{d.qaTasks}</button>
-        <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaOpps)}>{d.qaOpps}</button>
-        <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaHelp)}>{d.qaHelp}</button>
+      <div className="dock">
+        <div className="quick">
+          <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaTasks)}>{d.qaTasks}</button>
+          <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaOpps)}>{d.qaOpps}</button>
+          <button className="btn ghost small" onClick={() => { setText(d.qaNotePrefill); inputRef.current?.focus(); }}>{d.qaNote}</button>
+          <button className="btn ghost small" onClick={() => deliver(crypto.randomUUID(), d.qaHelp)}>{d.qaHelp}</button>
+        </div>
+        <form className="composer" onSubmit={submit}>
+          <label className="visually-hidden" htmlFor="composer">{d.chatPlaceholder}</label>
+          <textarea id="composer" ref={inputRef} rows={1} maxLength={4000} dir="auto"
+            placeholder={d.chatPlaceholder} value={text} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); }} />
+          <button className="btn" disabled={!text.trim()}>{d.send}</button>
+        </form>
       </div>
-      <form className="composer" onSubmit={submit}>
-        <label className="visually-hidden" htmlFor="composer">{d.chatPlaceholder}</label>
-        <textarea id="composer" ref={inputRef} className="input" rows={1} maxLength={4000} dir="auto"
-          placeholder={d.chatPlaceholder} value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); }} />
-        <button className="btn" disabled={!text.trim()}>{d.send}</button>
-      </form>
     </section>
   );
 }

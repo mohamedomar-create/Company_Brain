@@ -9,6 +9,14 @@
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
 
+## UI pass + executive dashboard (2026-12-17, branch `claude/ui-dashboard-1797521831`)
+
+- New design system (`app/globals.css`) and shell: side rail / phone bottom tabs, icons, IBM Plex Sans Arabic. Chat welcome with example prompts; My work rebuilt as calm lists (tick to finish, one action per row, the rest under «المزيد»); Knowledge, Admin and Login restyled.
+- `/dashboard` (ADR-032): briefing, «محتاج قرارك» with inline actions (reschedule/cancel tasks, move/edit opportunities, publish notes, assign a task), pipeline, team table, groups by customer and product, notes by type, 8-week activity. `/manage` redirects here. Pure calculations in `lib/dashboard/build.ts`.
+- No database change.
+- Checks run 2026-12-17: typecheck, lint, unit 135/135 (new `dashboard.test.ts`, `dashboard-page.test.ts` renders the page from sample data), DB 64/64, `next build`, `check:secrets` all passed. Local `next start`: `/login` 200, `/dashboard` and `/manage` redirect to login when signed out. Screenshots reviewed at 1280px and 390px (Arabic and English) from sample data, not production.
+- Not yet verified: the live pages with real data (needs owner login after deploy).
+
 ## M3 — what was built
 
 - Migration `20261216210932_work_engine.sql`, applied to Supabase on 2026-12-16 (checked after applying: all 18 functions are identical to the tested ones by hash; the 5 new tables have RLS on, are read-only for members and closed to anonymous users):
