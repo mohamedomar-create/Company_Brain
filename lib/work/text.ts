@@ -1,5 +1,10 @@
 import type { Money, Stage } from "@/lib/domain/work";
+import { normalizeForMatch } from "@/lib/domain/dates";
 import { dictionaries, type Lang } from "@/lib/i18n";
+
+/** "Account: description", without repeating the name when the description already starts with it. */
+const what = (acc: string, desc: string) =>
+  acc && normalizeForMatch(desc).startsWith(normalizeForMatch(acc)) ? desc : `${acc}: ${desc}`;
 
 export const stageLabel = (stage: string, lang: Lang) => dictionaries[lang].w.stage[stage as Stage] ?? stage;
 
@@ -24,7 +29,7 @@ export const W = {
     whichOpp: "عندك أكتر من فرصة بالكمية دي. أنهي واحدة؟",
     followUpDefault: (n: string) => `متابعة ${n}`.trim(),
     oppSaved: (acc: string, desc: string, qty: number | null, m: Money | null, dup: boolean) =>
-      `${dup ? "الفرصة دي متسجلة قبل كده" : "تمام، سجلت فرصة"} — ${acc}: ${desc}` +
+      `${dup ? "الفرصة دي متسجلة قبل كده" : "تمام، سجلت فرصة"} — ${what(acc, desc)}` +
       (qty ? ` (الكمية ${num(qty, "ar")})` : "") + (money(m, "ar") ? ` بقيمة ${money(m, "ar")}` : "") + ".",
     followUpSaved: (t: string, day: string | null) => `ومهمة متابعة: «${t}»${day ? ` يوم ${day}` : ""}.`,
     taskSaved: (t: string, day: string | null, dup: boolean) =>
@@ -36,8 +41,8 @@ export const W = {
     noOpps: "مفيش فرص مفتوحة ليك دلوقتي. اكتب «فرصة: …» عشان تسجل واحدة.",
     oppsHeader: (n: number) => `عندك ${n} فرصة مفتوحة:`,
     noTasks: "مفيش مهام مفتوحة ليك. اكتب «مهمة: …» أو «فكرني …».",
-    tasksSummary: (c: { total: number; overdue: number; dueToday: number; unscheduled: number; pending: number }) =>
-      [`عندك ${c.total} مهمة مفتوحة:`, `• النهارده: ${c.dueToday}`, `• متأخرة: ${c.overdue}`, `• من غير ميعاد: ${c.unscheduled}`]
+    tasksSummary: (c: { total: number; overdue: number; dueToday: number; upcoming: number; unscheduled: number; pending: number }) =>
+      [`عندك ${c.total} مهمة مفتوحة:`, `• النهارده: ${c.dueToday}`, `• متأخرة: ${c.overdue}`, `• الجاية: ${c.upcoming}`, `• من غير ميعاد: ${c.unscheduled}`]
         .concat(c.pending ? [`• مستنية تأكيدك: ${c.pending}`] : []).join("\n"),
     noOverdue: "مفيش مهام متأخرة.",
     overdueHeader: (n: number) => `فيه ${n} مهمة متأخرة:`,
@@ -67,7 +72,7 @@ export const W = {
     whichOpp: "You have more than one opportunity with that quantity. Which one?",
     followUpDefault: (n: string) => `Follow up ${n}`.trim(),
     oppSaved: (acc: string, desc: string, qty: number | null, m: Money | null, dup: boolean) =>
-      `${dup ? "That opportunity was already recorded" : "Done — opportunity recorded"} — ${acc}: ${desc}` +
+      `${dup ? "That opportunity was already recorded" : "Done — opportunity recorded"} — ${what(acc, desc)}` +
       (qty ? ` (quantity ${qty})` : "") + (money(m, "en") ? `, value ${money(m, "en")}` : "") + ".",
     followUpSaved: (t: string, day: string | null) => `Follow-up task: “${t}”${day ? ` on ${day}` : ""}.`,
     taskSaved: (t: string, day: string | null, dup: boolean) =>
@@ -79,8 +84,8 @@ export const W = {
     noOpps: "You have no open opportunities. Write “opportunity: …” to record one.",
     oppsHeader: (n: number) => `You have ${n} open opportunit${n === 1 ? "y" : "ies"}:`,
     noTasks: "You have no open tasks. Write “task: …” or “remind me …”.",
-    tasksSummary: (c: { total: number; overdue: number; dueToday: number; unscheduled: number; pending: number }) =>
-      [`You have ${c.total} open task${c.total === 1 ? "" : "s"}:`, `• Due today: ${c.dueToday}`, `• Overdue: ${c.overdue}`,
+    tasksSummary: (c: { total: number; overdue: number; dueToday: number; upcoming: number; unscheduled: number; pending: number }) =>
+      [`You have ${c.total} open task${c.total === 1 ? "" : "s"}:`, `• Due today: ${c.dueToday}`, `• Overdue: ${c.overdue}`, `• Upcoming: ${c.upcoming}`,
         `• No due date: ${c.unscheduled}`].concat(c.pending ? [`• Waiting for your acknowledgment: ${c.pending}`] : []).join("\n"),
     noOverdue: "No overdue tasks.",
     overdueHeader: (n: number) => `${n} overdue task${n === 1 ? "" : "s"}:`,
