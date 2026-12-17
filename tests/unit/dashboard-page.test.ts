@@ -32,6 +32,9 @@ const { sb } = fakeSb(
       opp("o2", "a1", "identified", { updated_at: `${day(-30)}T09:00:00Z`, next_action_date: day(-5) }),
       opp("o3", "a2", "negotiation"),
       opp("o4", "a2", "won"),
+      opp("o5", "a1", "identified", { description: "٥ اجهزة bipap", quantity: 5, owner_id: "u2", product_id: null }),
+      opp("o6", "a2", "quotation", { description: "BiPAP للعناية المركزة", quantity: 2, value: 340000, currency: "EGP", owner_id: "u1", product_id: null }),
+      opp("o7", "a2", "negotiation", { description: "جهازين bipap", quantity: 2, owner_id: "u0", product_id: null }),
     ],
     knowledge_items: [
       { id: "k1", title: "مستشفى الحياة بتفضل الدفع على 3 دفعات", content: "المدير المالي قال كده في الزيارة", kind: "observation",
@@ -63,6 +66,8 @@ describe("dashboard page", () => {
     expect(html).toContain("مستشفى الحياة بتفضل الدفع");  // draft waiting for review
     expect(html).toContain("أبعت عرض السعر");             // overdue task
     expect(html).toContain("منى عادل");                    // team row
-    expect(html).toMatch(/1 مهمة متأخرة/);                 // briefing
+    expect(html).toMatch(/1 مهمة متأخرة/);
+    expect(html).toContain('id="lines"');
+    expect(html).toContain("BIPAP");                 // briefing
   });
 });

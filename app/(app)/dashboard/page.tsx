@@ -11,6 +11,8 @@ import {
 } from "@/lib/dashboard/build";
 import { IconChevron, IconPlus } from "@/components/icons";
 import { PrintButton } from "@/components/print-button";
+import { productLines, type LineOpp, type ProductLine } from "@/lib/dashboard/lines";
+import { saveDirectoryEntry } from "../admin/actions";
 import {
   Flash, OPP_COLS, initial, OppItem, TaskItem, canManage, fmtDay, fmtMoney, type OppRow, type People, type TaskRow, type Viewer,
 } from "@/components/work";
@@ -71,7 +73,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const rows = teamRows({ today, people: team, tasks, opps });
   const report = weekReport({ today, people: team, tasks, opps, notes });
   const byCustomer = clusters({ entries: (accountsQ.data ?? []) as DEntry[], key: "account_id", opps, tasks, notes });
-  const byProduct = clusters({ entries: (productsQ.data ?? []) as DEntry[], key: "product_id", opps, tasks, notes });
+  const lines = productLines({
+    opps: opps as unknown as LineOpp[], products: (productsQ.data ?? []) as DEntry[], accounts: (accountsQ.data ?? []) as DEntry[], tasks, notes,
+  });
+  const topLine = lines.find((l) => l.open > 0);
   const weeks = weekly({ today, tasks, opps, notes });
   const maxWeek = Math.max(1, ...weeks.map((w) => w.count));
   const kinds = Object.entries(notes.reduce<Record<string, number>>((acc, n) => ({ ...acc, [n.kind]: (acc[n.kind] ?? 0) + 1 }), {}))
@@ -86,7 +91,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <section className="briefing" aria-label={d.dash.title}>
           <p className="hello">{hello}</p>
           <p className="story">
-            {story.map((s, i) => s.href
+            {[...story, ...(topLine ? [{ text: ` ${d.dash.topLine}` }, { text: `${topLine.label} (${topLine.open} ${d.dash.openOpps2})`, href: "#lines" }, { text: "." }] : [])].map((s: { text: string; href?: string; hot?: boolean }, i) => s.href
               ? <a key={i} href={s.href} className={s.hot ? "hot" : undefined}>{s.text}</a>
               : <span key={i}>{s.text}</span>)}
           </p>
@@ -197,6 +202,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </div>
 
+        <Lines lines={lines} d={d} people={peopleMap} isAdmin={isAdmin} accounts={(accountsQ.data ?? []) as DEntry[]} />
+
         <section className="sheet" id="report">
           <div className="sheet-head"><h2>{d.dash.report}</h2><PrintButton label={d.dash.print} /></div>
           <p className="muted" style={{ margin: "4px 0 12px" }}>{d.dash.reportHint}</p>
@@ -250,10 +257,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
-        <div className="grid-2">
-          <Clusters title={d.dash.byCustomer} list={byCustomer} d={d} />
-          <Clusters title={d.dash.byProduct} list={byProduct} d={d} />
-        </div>
+        <Clusters title={d.dash.byCustomer} list={byCustomer} d={d} />
 
         <section className="sheet">
           <div className="sheet-head"><h2>{d.dash.byTopic} <span className="count">{notes.length}</span></h2><Link className="btn ghost small" href="/knowledge">{d.dash.open}</Link></div>
@@ -314,6 +318,81 @@ function Clusters({ title, list, d }: { title: string; list: ReturnType<typeof c
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; d: Dict; people: People; isAdmin: boolean; accounts: DEntry[] }) {
+  const sep = d.dateLocale.startsWith("ar") ? "، " : ", ";
+  const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "—";
+  return (
+    <section className="sheet" id="lines">
+      <div className="sheet-head"><h2>{d.dash.lines} <span className="count">{lines.length}</span></h2></div>
+      <p className="muted" style={{ margin: "4px 0 14px" }}>{d.dash.linesHint}</p>
+      {lines.length === 0 ? <div className="empty-state"><p>{d.dash.linesEmpty}</p></div> : (
+        <div className="lines">
+          {lines.map((l) => {
+            const max = Math.max(1, l.open);
+            return (
+              <article key={l.key} className="line-card" data-testid="product-line">
+                <header>
+                  <h3 dir="auto">{l.label}</h3>
+                  {l.source === "auto" && <span className="badge attention" title={d.dash.autoHint}>{d.dash.auto}</span>}
+                </header>
+                <div className="line-figures">
+                  <div><b>{l.open}</b><span>{d.dash.openOpps2}</span></div>
+                  {l.quantity > 0 && <div><b>{l.quantity}</b><span>{d.dash.units}</span></div>}
+                  {l.won > 0 && <div><b>{l.won}</b><span>{d.dash.wonCount}</span></div>}
+                </div>
+                {l.open > 0 && (
+                  <div className="stagebar" role="img" aria-label={l.stages.map((s) => `${d.w.stage[s.stage]} ${s.count}`).join(sep)}>
+                    {l.stages.map((s, i) => s.count > 0 && (
+                      <span key={s.stage} className={`seg s${i}`} style={{ flexGrow: s.count / max }} title={`${d.w.stage[s.stage]}: ${s.count}`}>
+                        {d.w.stage[s.stage]} {s.count}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <p className="muted line-meta">
+                  {[...Object.entries(l.money).map(([c, v]) => fmtMoney(Math.round(v * 100) / 100, c, d)),
+                    l.unpriced ? d.dash.unpriced.replace("{n}", String(l.unpriced)) : "",
+                    d.dash.atCustomers.replace("{n}", String(l.customers.length)),
+                    d.dash.byPeople.replace("{n}", String(l.people.length))].filter(Boolean).join(sep)}
+                </p>
+                <details className="cluster">
+                  <summary><span className="name">{d.dash.showOpps}</span><IconChevron /></summary>
+                  <div className="cluster-body">
+                    {l.opps.map((o) => (
+                      <div key={o.id} className="line">
+                        <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span>{" "}
+                        <b>{o.account?.name ?? accountName(o.account_id)}</b>{sep}<span dir="auto">{o.description}</span>
+                        {o.quantity != null ? ` (${o.quantity})` : ""}
+                        <span className="muted">{sep}{people.get(o.owner_id)?.name ?? "—"}</span>
+                      </div>
+                    ))}
+                    {l.notes.slice(0, 4).map((n) => (
+                      <div key={n.id} className="line">
+                        <span className="badge">{d.kKind[n.kind as keyof Dict["kKind"]] ?? n.kind}</span>{" "}
+                        <Link href={`/knowledge?item=${n.id}`} dir="auto">{n.title}</Link>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+                {isAdmin && l.source === "auto" && (
+                  <form action={saveDirectoryEntry} className="no-print">
+                    <input type="hidden" name="kind" value="product" />
+                    <input type="hidden" name="id" value="" />
+                    <input type="hidden" name="name" value={l.label} />
+                    <input type="hidden" name="aliases" value={l.label} />
+                    <input type="hidden" name="back" value="/dashboard" />
+                    <button className="btn quiet small" title={d.dash.pinHint}>{d.dash.pin}</button>
+                  </form>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
     </section>
   );
