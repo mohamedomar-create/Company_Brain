@@ -286,6 +286,25 @@ details > summary::-webkit-details-marker { display: none; }
 .login-card { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); }
 .login h1 { color: var(--nile); font-size: var(--fs-5); }
 
+/* ───────── product lines ───────── */
+.lines { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.line-card { border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; display: grid; gap: 12px; align-content: start; }
+.line-card header { display: flex; align-items: center; gap: 8px; }
+.line-card h3 { margin: 0; font-size: var(--fs-4); font-weight: 600; flex: 1; overflow-wrap: anywhere; }
+.line-figures { display: flex; gap: 22px; flex-wrap: wrap; }
+.line-figures div { display: grid; }
+.line-figures b { font-size: 26px; font-weight: 600; line-height: 1.1; }
+.line-figures span { color: var(--ink-2); font-size: var(--fs-2); }
+.stagebar { display: flex; gap: 3px; border-radius: 10px; overflow: hidden; min-height: 30px; }
+.stagebar .seg { flex-basis: 0; min-width: max-content; display: flex; align-items: center; padding-inline: 8px; font-size: 12px; white-space: nowrap; }
+.stagebar .s0 { background: var(--nile-soft); color: var(--nile); }
+.stagebar .s1 { background: #c3dedb; color: var(--nile); }
+.stagebar .s2 { background: #6fa9a5; color: #fff; }
+.stagebar .s3 { background: var(--nile); color: #fff; }
+.line-meta { margin: 0; }
+.line-card .cluster summary { padding: 6px 0; }
+.line-card form { margin: 0; }
+
 /* ───────── week report ───────── */
 .report { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .report-person { background: var(--canvas); border-radius: 16px; padding: 14px 16px; }

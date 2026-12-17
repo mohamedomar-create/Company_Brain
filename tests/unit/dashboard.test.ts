@@ -127,3 +127,32 @@ describe("week report", () => {
     expect(r[1].lines).toHaveLength(0);
   });
 });
+
+describe("product lines", () => {
+  it("groups the same product across team members and customers, even typed differently", async () => {
+    const { productLines, keywords } = await import("@/lib/dashboard/lines");
+    const opps = [
+      opp({ owner_id: "u1", account_id: "a1", description: "مستشفي البحر الاعظم ٥ اجهزة bipap", quantity: 5 }),
+      opp({ owner_id: "u2", account_id: "a2", description: "BiPAP machines for ICU", quantity: 2, value: 300000, currency: "EGP", stage: "quotation" }),
+      opp({ owner_id: "u3", account_id: "a3", description: "عرض سعر جهازين BIPAP", quantity: 2, stage: "won" }),
+      opp({ owner_id: "u1", account_id: "a2", description: "شاشة مراقبة مريض", quantity: 1 }),
+      opp({ owner_id: "u2", account_id: "a1", description: "3 أجهزة تنفس صناعي", product_id: "p1", quantity: 3 }),
+      opp({ owner_id: "u3", account_id: "a3", description: "جهاز تنفس صناعي للأطفال", quantity: 1 }),
+    ];
+    const lines = productLines({
+      opps,
+      products: [{ id: "p1", name: "جهاز تنفس صناعي", aliases: ["ventilator"] }],
+      accounts: [{ id: "a1", name: "مستشفي البحر الاعظم", aliases: null }, { id: "a2", name: "Nile ICU Center", aliases: null }, { id: "a3", name: "Dar", aliases: null }],
+      tasks: [], notes: [note({ content: "the bipap supplier raised prices" })],
+    });
+    const bipap = lines.find((l) => l.label === "BIPAP")!;
+    expect(bipap).toMatchObject({ source: "auto", open: 2, won: 1, quantity: 7, unpriced: 1, money: { EGP: 300000 } });
+    expect(bipap.people).toHaveLength(3);
+    expect(bipap.notes).toHaveLength(1);
+    const vent = lines.find((l) => l.source === "product")!;
+    expect(vent.opps).toHaveLength(2); // linked one + one that only mentions the name
+    expect(lines.some((l) => l.opps.some((o) => o.description.startsWith("شاشة")))).toBe(false); // a one-off is not a line
+    // customer names, numbers and filler never make a group
+    expect(keywords("مستشفي البحر الاعظم ٥ اجهزة عرض سعر units", new Set(["البحر", "الاعظم", "بحر", "اعظم"]))).toEqual([]);
+  });
+});

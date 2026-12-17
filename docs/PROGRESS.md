@@ -9,6 +9,12 @@
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
 
+## Product lines (2026-12-17)
+
+- Dashboard «خطوط المنتجات» (ADR-033): opportunities about the same product are grouped automatically across team members and customers, each with stage bar, open count, units, value per currency, unpriced count, customers and people, the opportunities and related notes. The briefing names the largest open line. Admins can save an automatic group as a product.
+- Checks run: typecheck, lint, unit 140/140, DB 64/64, build, check:secrets. Screenshot from sample data reviewed.
+- M3 stage move: still not in the database as of this entry (no stage request reached the server after the fix was deployed).
+
 ## Fix + week report (2026-12-17)
 
 - Owner's stage move did not save: both opportunities had no next action, which every open stage after «فرصة جديدة» requires (`next_action_required`), and the stage form had no field for it. The stage form now carries the next action and date; the action saves them first, then moves the stage. No database change.

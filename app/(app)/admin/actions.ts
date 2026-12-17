@@ -74,5 +74,9 @@ export async function saveDirectoryEntry(formData: FormData) {
       : await sb.rpc("create_product", { p_name: v.name, p_aliases: v.aliases }));
   revalidatePath("/admin");
   const result = error ? (/duplicate|unique/i.test(error.message) ? "exists" : "failed") : data?.duplicate ? "exists" : "ok";
+  if (formData.get("back") === "/dashboard") {
+    revalidatePath("/dashboard");
+    redirect(`/dashboard?${result === "failed" ? "error=failed" : "ok=updated"}#lines`);
+  }
   redirect(`/admin?dir=${result}#directory`);
 }
