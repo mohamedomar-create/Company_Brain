@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { briefing, clusters, facts, stageCounts, teamRows, weekly, type DNote, type DOpp, type DTask } from "@/lib/dashboard/build";
+import { briefing, clusters, facts, stageCounts, teamRows, weekReport, weekly, type DNote, type DOpp, type DTask } from "@/lib/dashboard/build";
 
 const today = "2026-12-17";
 const task = (p: Partial<DTask>): DTask => ({
@@ -106,5 +106,24 @@ describe("briefing", () => {
     expect(text).not.toContain("0 ");
     expect(segs.find((s) => s.href === "#decide")?.hot).toBe(true);
     expect(segs.some((s) => s.href === "#pipeline")).toBe(true);
+  });
+});
+
+describe("week report", () => {
+  it("lists what each person recorded in the last 7 days, newest first, and keeps quiet people", () => {
+    const people = [
+      { user_id: "u1", display_name: "Amr", department: null, active: true },
+      { user_id: "u2", display_name: "Mona", department: null, active: true },
+    ];
+    const r = weekReport({
+      today, people,
+      notes: [note({ author_id: "u2", title: "new price list", created_at: "2026-12-16T10:00:00Z" }), note({ author_id: "u2", created_at: "2026-12-01T10:00:00Z" })],
+      opps: [opp({ owner_id: "u2", created_at: "2026-12-17T07:00:00Z" })],
+      tasks: [task({ assignee_id: "u2", status: "done", done_at: "2026-12-11T10:00:00Z" }), task({ assignee_id: "u2", status: "done", done_at: "2026-12-10T10:00:00Z" })],
+    });
+    expect(r.map((x) => x.name)).toEqual(["Mona", "Amr"]);
+    expect(r[0]).toMatchObject({ notes: 1, opps: 1, done: 1 });
+    expect(r[0].lines[0].kind).toBe("opp");
+    expect(r[1].lines).toHaveLength(0);
   });
 });

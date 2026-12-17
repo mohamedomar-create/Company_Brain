@@ -59,7 +59,7 @@ describe("dashboard page", () => {
     const html = renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
     if (process.env.PREVIEW_OUT) writeFileSync(process.env.PREVIEW_OUT, html);
     if (process.env.PREVIEW_LANG === "en") return;
-    for (const id of ['id="decide"', 'id="pipeline"', 'id="team"']) expect(html).toContain(id);
+    for (const id of ['id="decide"', 'id="pipeline"', 'id="team"', 'id="report"']) expect(html).toContain(id);
     expect(html).toContain("مستشفى الحياة بتفضل الدفع");  // draft waiting for review
     expect(html).toContain("أبعت عرض السعر");             // overdue task
     expect(html).toContain("منى عادل");                    // team row

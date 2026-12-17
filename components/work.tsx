@@ -149,8 +149,10 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
                     {stageMoves(o.stage).map((m) => <option key={m.to} value={m.to}>{d.w.stage[m.to]}</option>)}
                   </select>
                 </label>
-                <label>{d.w.reason}<input className="input" name="reason" maxLength={500} dir="auto" /></label>
+                <label>{d.w.nextActionForMove}<input className="input" name="nextAction" maxLength={300} defaultValue={o.next_action ?? ""} dir="auto" /></label>
+                <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" defaultValue={o.next_action_date ?? ""} /></label>
                 <label>{d.w.outcome}<input className="input" name="outcome" maxLength={500} dir="auto" /></label>
+                <label>{d.w.reason}<input className="input" name="reason" maxLength={500} dir="auto" /></label>
                 <div><ConfirmButton className="btn small" label={d.w.move} confirmText={d.w.confirmClose}
                   onlyIf={{ field: "stage", values: ["won", "lost"] }} /></div>
               </form>

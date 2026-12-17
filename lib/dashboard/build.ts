@@ -87,6 +87,28 @@ export function weekly(input: { today: string; tasks: DTask[]; opps: DOpp[]; not
   return counts.map((count, i) => ({ start: starts[i], count }));
 }
 
+/**
+ * The week report: for each active person, what they put into the Brain in the last 7 days
+ * (notes saved, opportunities opened, tasks finished), newest first. People with nothing still appear.
+ */
+export type ReportLine = { kind: "note" | "opp" | "done"; id: string; text: string; at: string };
+export function weekReport(input: { today: string; people: DPerson[]; tasks: DTask[]; opps: DOpp[]; notes: DNote[] }) {
+  const since = addDays(input.today, -6);
+  const inWeek = (at: string | null) => !!at && at.slice(0, 10) >= since && at.slice(0, 10) <= input.today;
+  return input.people.filter((p) => p.active).map((p) => {
+    const lines: ReportLine[] = [
+      ...input.notes.filter((n) => n.author_id === p.user_id && inWeek(n.created_at))
+        .map((n) => ({ kind: "note" as const, id: n.id, text: n.title, at: n.created_at })),
+      ...input.opps.filter((o) => o.owner_id === p.user_id && inWeek(o.created_at))
+        .map((o) => ({ kind: "opp" as const, id: o.id, text: o.description, at: o.created_at })),
+      ...input.tasks.filter((t) => t.assignee_id === p.user_id && t.status === "done" && inWeek(t.done_at))
+        .map((t) => ({ kind: "done" as const, id: t.id, text: t.title, at: t.done_at as string })),
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    const count = (k: ReportLine["kind"]) => lines.filter((l) => l.kind === k).length;
+    return { id: p.user_id, name: p.display_name, notes: count("note"), opps: count("opp"), done: count("done"), lines };
+  }).sort((a, b) => b.lines.length - a.lines.length || a.name.localeCompare(b.name));
+}
+
 /** The opening paragraph: plain-language state of the company, each number linking to its section. */
 export type Segment = { text: string; href?: string; hot?: boolean };
 export function briefing(lang: "ar" | "en", f: ReturnType<typeof facts>, money: string[], who: string[], isAdmin: boolean): Segment[] {

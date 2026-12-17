@@ -9,6 +9,13 @@
 | M4 Follow-up + workflows | Not started | |
 | M5 Media + hardening | Not started | |
 
+## Fix + week report (2026-12-17)
+
+- Owner's stage move did not save: both opportunities had no next action, which every open stage after «فرصة جديدة» requires (`next_action_required`), and the stage form had no field for it. The stage form now carries the next action and date; the action saves them first, then moves the stage. No database change.
+- Managers and admins now land on the dashboard after login (`/`); employees still land in the chat.
+- Dashboard «تقرير الأسبوع»: per person, the notes, new opportunities and finished tasks of the last 7 days, with a print button (print layout hides the menu and buttons).
+- Checks run: typecheck, lint, unit 139/139 (new `work-actions.test.ts`, week report test), DB 64/64, build, check:secrets.
+
 ## UI pass + executive dashboard (2026-12-17, branch `claude/ui-dashboard-1797521831`)
 
 - New design system (`app/globals.css`) and shell: side rail / phone bottom tabs, icons, IBM Plex Sans Arabic. Chat welcome with example prompts; My work rebuilt as calm lists (tick to finish, one action per row, the rest under «المزيد»); Knowledge, Admin and Login restyled.

@@ -121,17 +121,29 @@ export async function updateOpportunity(f: FormData) {
 const stageSchema = z.object({
   id: z.uuid(), version: z.coerce.number().int().positive(),
   stage: z.enum(["identified", "qualified", "quotation", "negotiation", "won", "lost"]), reason: opt(500), outcome: opt(500),
+  nextAction: opt(300), nextDate: day,
 });
 
 export async function moveStage(f: FormData) {
   const p = stageSchema.safeParse({
     id: field(f, "id"), version: field(f, "version"), stage: field(f, "stage"), reason: field(f, "reason"), outcome: field(f, "outcome"),
+    nextAction: field(f, "nextAction"), nextDate: field(f, "nextDate"),
   });
   if (!p.success) back(backTo(f), { error: "invalid" });
   const v = p.data!;
   const sb = await supabaseServer();
+  let version = v.version;
+  // The stage form also carries the next action, so one step is enough (active stages require one).
+  if (v.nextAction && !["won", "lost"].includes(v.stage)) {
+    const upd = await sb.rpc("update_opportunity", {
+      p_id: v.id, p_version: version, p_source_message_id: null,
+      p_patch: { next_action: v.nextAction, next_action_date: v.nextDate, no_next_reason: null },
+    });
+    if (upd.error) back(backTo(f), { error: errorCode(upd.error.message) });
+    version = Number((upd.data as { version?: number } | null)?.version ?? version + 1);
+  }
   const { error } = await sb.rpc("set_opportunity_stage", {
-    p_id: v.id, p_version: v.version, p_stage: v.stage, p_reason: v.reason, p_outcome: v.outcome,
+    p_id: v.id, p_version: version, p_stage: v.stage, p_reason: v.reason, p_outcome: v.outcome,
   });
   back(backTo(f), error ? { error: errorCode(error.message) } : { ok: "updated" });
 }

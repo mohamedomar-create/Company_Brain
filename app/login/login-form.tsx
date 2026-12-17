@@ -31,7 +31,7 @@ export function LoginForm({ d }: { d: Dict }) {
       email: email.trim().toLowerCase(), token: code.trim(), type: "email",
     });
     if (error) { setBusy(false); return setError(d.loginBadCode); }
-    router.replace("/chat");
+    router.replace("/");
     router.refresh();
   }
 
