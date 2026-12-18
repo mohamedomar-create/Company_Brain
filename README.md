@@ -116,7 +116,7 @@ If a required variable is missing, the app shows a setup page listing it instead
 | | |
 |---|---|
 | Database | Supabase staging project (`xcphcrgmcvoddphaorpi`) — same migrations as production |
-| Railway | project `company-brain` → environment `staging` (same service, its own variables: staging Supabase URL and key, its own `BRAIN_SERVER_SECRET`, `E2E_TEST_LOGIN=true`) |
+| Railway | project `company-brain` → environment `staging`, https://companybrain-staging.up.railway.app, deploys from the current phase branch (same service, its own variables: staging Supabase URL and key, its own `BRAIN_SERVER_SECRET`, `E2E_TEST_LOGIN=true`) |
 | Local file | `.env.staging` (git-ignored) with the same values plus `E2E_PASSWORD` |
 
 **New Railway project from scratch** (e.g. a staging copy): Railway → New Project → Deploy from GitHub repo → pick this repo and branch → add the variables above → Settings → Networking → Generate Domain → put that URL in the Supabase Site URL.
