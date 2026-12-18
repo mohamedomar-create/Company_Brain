@@ -26,7 +26,15 @@ export const W = {
     whichAccount: "أنهي عميل تقصد؟",
     whichAccountOrType: "أنهي عميل تقصد؟ اختار، أو اكتب اسم العميل.",
     whichDate: "تقصد أنهي يوم؟",
-    whichOpp: "عندك أكتر من فرصة بالكمية دي. أنهي واحدة؟",
+    whichItem: (n: string) => `فيه أكتر من حاجة فيها ${n}. تقصد أنهي واحدة؟`,
+    noteLabel: (t: string) => `معلومة: «${t}»`,
+    oppLabel: (acc: string, desc: string) => `فرصة: ${[acc, desc].filter(Boolean).join(" — ")}`.slice(0, 80),
+    noNumberFound: (n: string) => `مالقيتش معلومة أو فرصة اتكلمنا عنها فيها ${n}. افتح المعلومة من «المعرفة» وصححها من هناك.`,
+    noteCorrected: "تمام، صححت المعلومة:",
+    before: "قبل",
+    after: "بعد",
+    policyPending: "دي سياسة: النص الجديد مستني اعتماد الأدمن، والقديم ساري لحد ما يتعتمد.",
+    noteNeedsAdmin: "المعلومة دي منشورة، وتصحيحها بيكون من الأدمن. ابعتله التصحيح أو اطلب منه يعدلها.",
     followUpDefault: (n: string) => `متابعة ${n}`.trim(),
     oppSaved: (acc: string, desc: string, qty: number | null, m: Money | null, dup: boolean) =>
       `${dup ? "الفرصة دي متسجلة قبل كده" : "تمام، سجلت فرصة"} — ${what(acc, desc)}` +
@@ -37,7 +45,6 @@ export const W = {
     accountCreated: (n: string) => `ضفت «${n}» كعميل جديد.`,
     qtyCorrected: (acc: string, from: number | null, to: number) =>
       `تمام، عدلت الكمية في فرصة ${acc} من ${from ?? "—"} لـ ${to}.`,
-    noOppWithQty: (n: number) => `مالقيتش فرصة مفتوحة ليك بكمية ${n}. افتح «شغلي» وعدلها من هناك.`,
     noOpps: "مفيش فرص مفتوحة ليك دلوقتي. اكتب «فرصة: …» عشان تسجل واحدة.",
     oppsHeader: (n: number) => `عندك ${n} فرصة مفتوحة:`,
     noTasks: "مفيش مهام مفتوحة ليك. اكتب «مهمة: …» أو «فكرني …».",
@@ -69,7 +76,15 @@ export const W = {
     whichAccount: "Which customer do you mean?",
     whichAccountOrType: "Which customer do you mean? Pick one, or type the name.",
     whichDate: "Which day do you mean?",
-    whichOpp: "You have more than one opportunity with that quantity. Which one?",
+    whichItem: (n: string) => `More than one item has ${n}. Which one do you mean?`,
+    noteLabel: (t: string) => `Note: “${t}”`,
+    oppLabel: (acc: string, desc: string) => `Opportunity: ${[acc, desc].filter(Boolean).join(" — ")}`.slice(0, 80),
+    noNumberFound: (n: string) => `I found no note or opportunity we talked about with ${n}. Open the note under Knowledge and correct it there.`,
+    noteCorrected: "Done, I corrected the note:",
+    before: "Before",
+    after: "After",
+    policyPending: "This is a policy: the new text waits for an admin's approval; the current one stays in force until then.",
+    noteNeedsAdmin: "This note is published, so an admin corrects it. Send them the correction or ask them to edit it.",
     followUpDefault: (n: string) => `Follow up ${n}`.trim(),
     oppSaved: (acc: string, desc: string, qty: number | null, m: Money | null, dup: boolean) =>
       `${dup ? "That opportunity was already recorded" : "Done — opportunity recorded"} — ${what(acc, desc)}` +
@@ -80,7 +95,6 @@ export const W = {
     accountCreated: (n: string) => `Added “${n}” as a new customer.`,
     qtyCorrected: (acc: string, from: number | null, to: number) =>
       `Done — changed the quantity on the ${acc} opportunity from ${from ?? "—"} to ${to}.`,
-    noOppWithQty: (n: number) => `I found no open opportunity of yours with quantity ${n}. Open “My work” to edit it there.`,
     noOpps: "You have no open opportunities. Write “opportunity: …” to record one.",
     oppsHeader: (n: number) => `You have ${n} open opportunit${n === 1 ? "y" : "ies"}:`,
     noTasks: "You have no open tasks. Write “task: …” or “remind me …”.",

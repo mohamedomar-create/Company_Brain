@@ -46,7 +46,7 @@ test("without an AI key, free text gets a clear manual-mode reply (no fake answe
   const marker = `${Date.now()}`;
   await send(page, `ازيك؟ ${marker}`);
   const lastBrain = page.getByTestId("msg-brain").last();
-  await expect(lastBrain).toContainText("المساعد الذكي مش متاح دلوقتي");
+  await expect(lastBrain).toContainText(/المساعد الذكي مش متاح دلوقتي|مفيش معلومة مسجلة/);
 });
 
 test("retrying the same message never creates duplicates", async ({ page }) => {

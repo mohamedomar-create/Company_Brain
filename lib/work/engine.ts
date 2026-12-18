@@ -1,7 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cairoToday, findDate, formatDay, withoutPhrase } from "@/lib/domain/dates";
-import { parseMoney, parseQuantity, splitFollowUp, type Money } from "@/lib/domain/work";
+import { normalNumber, parseMoney, parseQuantity, splitFollowUp, type Money } from "@/lib/domain/work";
+import { numbersIn } from "@/lib/knowledge/consistency";
 import type { Lang } from "@/lib/i18n";
 import { W } from "./text";
 
@@ -13,7 +14,8 @@ export type OpportunityCard = {
 };
 export type TaskCard = { type: "task"; id: string; title: string; due_on: string | null; status: string };
 export type ChoiceCard = { type: "choice"; pending_id: string; options: { value: string; label: string }[] };
-export type WorkCard = OpportunityCard | TaskCard | ChoiceCard;
+export type NoteCard = { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string };
+export type WorkCard = OpportunityCard | TaskCard | ChoiceCard | NoteCard;
 export type WorkOutput = { status: "done" | "failed"; content: string; meta: { cards?: WorkCard[]; retry?: boolean; ai?: boolean } };
 
 /** Everything needed to create an opportunity; filled step by step through clarifications. */
@@ -36,7 +38,7 @@ export type TaskDraft = { messageId: string; key: string; title: string; due: st
 export type Pending =
   | { op: "opportunity"; need: "account" | "account_name" | "date"; draft: OppDraft; options?: { value: string; label: string }[]; lang: Lang }
   | { op: "task"; need: "date"; draft: TaskDraft; options?: { value: string; label: string }[]; lang: Lang }
-  | { op: "correct_quantity"; need: "opportunity"; to: number; messageId: string; options: { value: string; label: string }[]; lang: Lang }
+  | { op: "correct_number"; need: "target"; from: string; to: string; messageId: string; options: { value: string; label: string }[]; lang: Lang }
   | { op: "offer"; need: "record"; text: string; messageId: string; options: { value: string; label: string }[]; lang: Lang };
 
 export type Hooks<T> = { note: (messageId: string, text: string, lang: Lang) => Promise<T> };
@@ -171,34 +173,111 @@ export async function finishTask(sb: SupabaseClient, d: TaskDraft, lang: Lang): 
 
 // ───────────────────────── corrections ─────────────────────────
 
-type OppRow = { id: string; version: number; quantity: number | null; description: string; account: { name: string } | null };
+type OppRow = { id: string; version: number; quantity: number | null; description: string; stage?: string; account: { name: string } | null };
+type NoteRow = { id: string; title: string; content: string; status: string; kind: string };
+type Target = { value: string; label: string };
 
-/** "مش ١٠ أجهزة، هما ٦": the opportunity shown in the latest reply, or the user's only open one with that quantity. */
-export async function correctQuantity(sb: SupabaseClient, ctx: Ctx, messageId: string, from: number, to: number, lang: Lang): Promise<WorkOutput> {
+const CLOSED = ["won", "lost"];
+const isInt = (n: string) => /^\d+$/.test(n);
+
+/** Items among these ids that contain the wrong number, in the order given (newest card first). */
+async function targetsAmong(
+  sb: SupabaseClient, from: string, to: string, oppIds: string[], noteIds: string[], lang: Lang,
+): Promise<Target[]> {
+  const w = W[lang];
+  const out: Target[] = [];
+  if (noteIds.length) {
+    const { data } = await sb.from("knowledge_items").select("id, title, content, status, kind").in("id", noteIds);
+    for (const n of ((data ?? []) as NoteRow[]).sort((a, b) => noteIds.indexOf(a.id) - noteIds.indexOf(b.id))) {
+      if ((n.status === "draft" || n.status === "published") && numbersIn(n.content).includes(from))
+        out.push({ value: `note:${n.id}`, label: w.noteLabel(n.title) });
+    }
+  }
+  if (oppIds.length && isInt(from) && isInt(to)) {
+    const { data } = await sb.from("opportunities").select("id, version, quantity, description, stage, account:accounts(name)")
+      .in("id", oppIds).eq("quantity", Number(from)).not("stage", "in", "(won,lost)");
+    for (const o of ((data ?? []) as unknown as OppRow[]).sort((a, b) => oppIds.indexOf(a.id) - oppIds.indexOf(b.id))) {
+      if (o.quantity === Number(from) && !CLOSED.includes(o.stage ?? ""))
+        out.push({ value: `opp:${o.id}`, label: w.oppLabel(o.account?.name ?? "", o.description) });
+    }
+  }
+  return out;
+}
+
+/**
+ * «مش ٤٥ يوم، هي ٣٠»: fix the number in what the user touched last — the newest reply that showed a note or a deal
+ * containing it. If that reply showed more than one, or nothing recent matches and several older items do, ask.
+ */
+export async function correctNumber(
+  sb: SupabaseClient, ctx: Ctx, messageId: string, from: string, to: string, lang: Lang,
+): Promise<WorkOutput> {
   const w = W[lang];
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { data: recent } = await sb.from("messages").select("meta").eq("author", "brain")
-    .gte("created_at", since).order("created_at", { ascending: false }).limit(5);
-  const shown = (recent ?? []).flatMap((m) => ((m.meta as { cards?: WorkCard[] })?.cards ?? []))
-    .filter((c): c is OpportunityCard => c.type === "opportunity").map((c) => c.id);
+    .gte("created_at", since).order("created_at", { ascending: false }).limit(10);
 
-  const sel = "id, version, quantity, description, account:accounts(name)";
-  let rows: OppRow[] = [];
-  if (shown.length) {
-    const { data } = await sb.from("opportunities").select(sel).in("id", shown).eq("quantity", from).not("stage", "in", "(won,lost)");
-    rows = ((data ?? []) as unknown as OppRow[]).sort((a, b) => shown.indexOf(a.id) - shown.indexOf(b.id)).slice(0, 1);
+  let found: Target[] = [];
+  for (const m of recent ?? []) {
+    const cards = ((m.meta as { cards?: { type: string; id?: string }[] })?.cards ?? []);
+    const oppIds = cards.filter((c) => c.type === "opportunity" && c.id).map((c) => c.id!);
+    const noteIds = cards.filter((c) => (c.type === "knowledge_draft" || c.type === "knowledge_source") && c.id).map((c) => c.id!);
+    if (!oppIds.length && !noteIds.length) continue;
+    found = await targetsAmong(sb, from, to, oppIds, noteIds, lang);
+    if (found.length) break;
   }
-  if (!rows.length) {
-    const { data } = await sb.from("opportunities").select(sel).eq("owner_id", ctx.userId).eq("quantity", from)
-      .not("stage", "in", "(won,lost)").order("updated_at", { ascending: false }).limit(5);
-    rows = (data ?? []) as unknown as OppRow[];
+
+  if (!found.length) {
+    // Nothing recent: the user's own open deals and recent notes with that number.
+    const [{ data: opps }, { data: notes }] = await Promise.all([
+      isInt(from) && isInt(to)
+        ? sb.from("opportunities").select("id").eq("owner_id", ctx.userId).eq("quantity", Number(from))
+          .not("stage", "in", "(won,lost)").order("updated_at", { ascending: false }).limit(5)
+        : Promise.resolve({ data: [] }),
+      sb.from("knowledge_items").select("id").eq("author_id", ctx.userId).in("status", ["draft", "published"])
+        .order("updated_at", { ascending: false }).limit(20),
+    ]);
+    found = await targetsAmong(sb, from, to, ((opps ?? []) as { id: string }[]).map((o) => o.id),
+      ((notes ?? []) as { id: string }[]).map((n) => n.id), lang);
+    found = found.slice(0, 4);
   }
-  if (rows.length === 0) return { status: "done", content: w.noOppWithQty(from), meta: {} };
-  if (rows.length > 1) {
-    const options = rows.map((r) => ({ value: `opp:${r.id}`, label: `${r.account?.name ?? ""} — ${r.description}`.slice(0, 80) }));
-    return ask(sb, messageId, { op: "correct_quantity", need: "opportunity", to, messageId, options, lang }, w.whichOpp);
+
+  if (found.length === 0) return { status: "done", content: w.noNumberFound(from), meta: {} };
+  if (found.length > 1) {
+    return ask(sb, messageId, { op: "correct_number", need: "target", from, to, messageId, options: found, lang }, w.whichItem(from));
   }
-  return applyQuantity(sb, rows[0].id, to, messageId, lang);
+  return (await applyCorrection(sb, found[0].value, from, to, messageId, lang)) ?? failed(lang);
+}
+
+function applyCorrection(sb: SupabaseClient, target: string, from: string, to: string, messageId: string, lang: Lang) {
+  if (target.startsWith("opp:")) return applyQuantity(sb, target.slice(4), Number(to), messageId, lang);
+  if (target.startsWith("note:")) return applyNoteNumber(sb, target.slice(5), from, to, lang);
+  return Promise.resolve(null);
+}
+
+/** Replace a whole number in text, keeping the digit style it was written in (٤٥ → ٣٠, 45 → 30). */
+export function replaceNumber(text: string, from: string, to: string): string {
+  const arabic = (n: string) => n.replace(/\d/g, (d) => String.fromCharCode(0x0660 + Number(d))).replace(".", "٫");
+  return text.replace(/(?<![\d٠-٩.٫])[\d٠-٩]+(?:[.٫][\d٠-٩]+)?(?![\d٠-٩])/gu, (tok) =>
+    normalNumber(tok) === from ? (/[٠-٩]/.test(tok) ? arabic(to) : to) : tok);
+}
+
+async function applyNoteNumber(sb: SupabaseClient, id: string, from: string, to: string, lang: Lang): Promise<WorkOutput> {
+  const w = W[lang];
+  const { data: n } = await sb.from("knowledge_items").select("id, title, content, status, kind").eq("id", id).maybeSingle();
+  if (!n) return { status: "done", content: w.errors.not_found, meta: {} };
+  const note = n as NoteRow;
+  const content = replaceNumber(note.content, from, to);
+  const { data, error } = await sb.rpc("correct_knowledge", { p_id: note.id, p_title: "", p_content: content });
+  if (error || !data) {
+    const code = errCode(error);
+    return { status: "done", content: code === "forbidden" ? w.noteNeedsAdmin : w.errors[code as keyof typeof w.errors] ?? w.failed, meta: {} };
+  }
+  const policyPending = note.kind === "policy" && data.status === "draft";
+  return {
+    status: "done",
+    content: [w.noteCorrected, `${w.before}: ${note.content}`, `${w.after}: ${content}`, ...(policyPending ? [w.policyPending] : [])].join("\n"),
+    meta: { cards: [{ type: "knowledge_draft", id: data.id, title: data.title, status: data.status, kind: policyPending ? "policy_draft" : note.kind }] },
+  };
 }
 
 async function applyQuantity(sb: SupabaseClient, oppId: string, to: number, messageId: string, lang: Lang): Promise<WorkOutput> {
@@ -354,9 +433,7 @@ export async function resume<T = WorkOutput>(
     }
     return null;
   }
-  if (p.op === "correct_quantity") {
-    return answer.startsWith("opp:") ? applyQuantity(sb, answer.slice(4), p.to, p.messageId, p.lang) : null;
-  }
+  if (p.op === "correct_number") return applyCorrection(sb, answer, p.from, p.to, p.messageId, p.lang);
   if (p.op === "task") {
     return answer.startsWith("date:") ? finishTask(sb, { ...p.draft, due: answer.slice(5), dueOptions: null }, p.lang) : null;
   }

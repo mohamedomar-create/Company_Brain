@@ -66,9 +66,17 @@ To enable, set `AI_PROVIDER`, `AI_BASE_URL` (OpenAI-compatible `/v1` endpoint), 
 |---|---|---|
 | `pnpm test` | unit tests | nothing |
 | `pnpm test:db` | RLS, idempotency, invitations, budget ledger, knowledge search/corrections, retrieval benchmark (prints `KNOWLEDGE_BENCHMARK`) | local PostgreSQL (default `postgresql://postgres@127.0.0.1:54329/postgres`, override `TEST_DATABASE_ADMIN_URL`) |
-| `pnpm test:e2e` | browser journeys on a production build | `pnpm build` first; `.env.local` pointing at **staging** with synthetic users and `E2E_PASSWORD` |
+| `pnpm test:e2e` | browser journeys on a production build (Playwright builds into `.next-e2e`) | `.env.staging` pointing at the **staging** Supabase project, with synthetic users and `E2E_PASSWORD` |
 | `pnpm check:secrets` | no server secret in the browser bundle | `pnpm build` first |
 | `pnpm verify` | all of the above except e2e | |
+
+**Tests never touch production.** `lib/test-target.ts` lists the production and staging Supabase project refs. `playwright.config.ts` loads `.env.staging` and refuses to start when `NEXT_PUBLIC_SUPABASE_URL` is the production project (or anything that is not staging or localhost); the app also forces `E2E_TEST_LOGIN` off when it is pointed at production. If your shell already exports the production URL (cloud sessions do), load staging first:
+
+```bash
+set -a && . ./.env.staging && set +a && PW_CHROMIUM_PATH=/opt/pw-browsers/chromium pnpm test:e2e
+```
+
+**Cleaning test data:** `scripts/cleanup-test-data.sql` finds `@example.test` accounts, workspaces that only they belong to, and notes/messages/opportunities/tasks they made or that carry a test marker. Paste it into the Supabase SQL editor: by default it only **reports** what it would delete. To delete, change `'false'` to `'true'` on its first line and run it again. Superseded real notes are restored to current when the test correction above them is deleted.
 
 E2E uses synthetic `@example.test` accounts with passwords (real users have none) and `/api/test-login`, which exists only when `E2E_TEST_LOGIN=true`. **Never set that in production.**
 In proxied environments run e2e with `NODE_USE_ENV_PROXY=1`; to reuse an installed Chromium set `PW_CHROMIUM_PATH`.
@@ -97,11 +105,19 @@ Every merge into `main` triggers a new deploy. Changing a variable in Railway al
 | `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_PRICE_INPUT_USD_PER_M`, `AI_PRICE_OUTPUT_USD_PER_M`, `AI_PRICE_VERSION` | config | only when AI is enabled |
 | `AI_API_KEY` | **secret** | only when AI is enabled |
 
-`NEXT_PUBLIC_*` values are built into the browser bundle, so a change to them needs a redeploy (Railway does this automatically). `E2E_TEST_LOGIN` must **not** be set on Railway.
+`NEXT_PUBLIC_*` values are built into the browser bundle, so a change to them needs a redeploy (Railway does this automatically). `E2E_TEST_LOGIN` must **not** be set in the Railway production environment (the app ignores it there anyway).
 
 If a required variable is missing, the app shows a setup page listing it instead of failing with a 500.
 
 **Supabase side:** Authentication → URL Configuration → **Site URL** = the Railway URL above.
+
+**Staging** (for automated tests and previews; never real staff data):
+
+| | |
+|---|---|
+| Database | Supabase staging project (`xcphcrgmcvoddphaorpi`) — same migrations as production |
+| Railway | project `company-brain` → environment `staging` (same service, its own variables: staging Supabase URL and key, its own `BRAIN_SERVER_SECRET`, `E2E_TEST_LOGIN=true`) |
+| Local file | `.env.staging` (git-ignored) with the same values plus `E2E_PASSWORD` |
 
 **New Railway project from scratch** (e.g. a staging copy): Railway → New Project → Deploy from GitHub repo → pick this repo and branch → add the variables above → Settings → Networking → Generate Domain → put that URL in the Supabase Site URL.
 
@@ -110,4 +126,5 @@ If a required variable is missing, the app shows a setup page listing it instead
 - `main` is protected (GitHub ruleset `protect-main`): no direct pushes, no force pushes, no deletion. Changes arrive through a **pull request** (0 approvals required).
 - Work happens on a feature branch (Claude Code sessions use `claude/...`), then a pull request into `main` → merge → Railway deploys.
 - Database changes: add a new file `supabase/migrations/<timestamp>_<name>.sql` and apply it to Supabase in the same change. The file's timestamp must equal the version Supabase records (`supabase_migrations.schema_migrations`), so `supabase db push` and the migration list stay in sync. Applying through the Supabase connector records its own timestamp: rename the file to that version afterwards.
-- Local development (`.env.local`) currently points at the same Supabase project as production. Use a separate staging project or Supabase branch before real staff data is in it.
+- Apply a new migration to **staging first**, run the tests there, then apply it to production after the pull request is merged (with the owner's go-ahead).
+- `.env.local` may point at production for manual checks only. Scripts and automated tests use `.env.staging`.

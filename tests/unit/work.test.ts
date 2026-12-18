@@ -11,15 +11,24 @@ describe("parseWorkCommand", () => {
     ["مهامي النهارده", { type: "list", list: "my_tasks" }],
     ["فرصي المفتوحة", { type: "list", list: "my_opportunities" }],
     ["مين عنده مهام متأخرة؟", { type: "list", list: "overdue" }],
-    ["مش ١٠ أجهزة، هما ٦", { type: "correct_quantity", from: 10, to: 6 }],
-    ["مش 10، 6", { type: "correct_quantity", from: 10, to: 6 }],
-    ["not 10 units, it's 6", { type: "correct_quantity", from: 10, to: 6 }],
+    ["مش ١٠ أجهزة، هما ٦", { type: "correct", from: "10", to: "6" }],
+    ["مش 10، 6", { type: "correct", from: "10", to: "6" }],
+    ["not 10 units, it's 6", { type: "correct", from: "10", to: "6" }],
+    // Multi-digit numbers are never split into two (used to read «45» as 4 → 5).
+    ["مش 45 يوم دي غلط، هي 30", { type: "correct", from: "45", to: "30" }],
+    ["مش ٤٥ يوم، هي ٣٠", { type: "correct", from: "45", to: "30" }],
+    ["مش 45 يوم… 30", { type: "correct", from: "45", to: "30" }],
+    ["لا مش ٤٥ يوم، الصح ٣٠ يوم", { type: "correct", from: "45", to: "30" }],
+    ["مش 1.5 طن، 2", { type: "correct", from: "1.5", to: "2" }],
+    ["not 45 days, it's 30", { type: "correct", from: "45", to: "30" }],
   ])("%s", (input, expected) => expect(parseWorkCommand(input)).toEqual(expected));
 
   it("leaves ordinary sentences alone", () => {
     expect(parseWorkCommand("الفرصة دي كويسة")).toBeNull();
     expect(parseWorkCommand("مش عارف")).toBeNull();
     expect(parseWorkCommand("مش ١٠، هما ١٠")).toBeNull();
+    expect(parseWorkCommand("مش 45")).toBeNull();
+    expect(parseWorkCommand("مش 45 يوم")).toBeNull();
     expect(parseWorkCommand("فرصة:")).toBeNull();
   });
 });

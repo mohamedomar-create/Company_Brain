@@ -5,13 +5,35 @@ export type WorkCommand =
   | { type: "opportunity"; body: string }
   | { type: "task"; body: string }
   | { type: "list"; list: "my_tasks" | "my_opportunities" | "overdue" }
-  | { type: "correct_quantity"; from: number; to: number };
+  /** «مش ٤٥ يوم، هي ٣٠»: a number the user just said or saw is wrong. Numbers as Latin digit strings. */
+  | { type: "correct"; from: string; to: string };
 
 const OPP = /^(?:فرص[ةه]|opportunity|opp)\s*[:：\-–]+\s*([\s\S]+)$/iu;
 const TASK = /^(?:مهم[ةه]|task|todo)\s*[:：\-–]+\s*([\s\S]+)$/iu;
 const REMIND = /^(?:فك[ّ]?رني|ذك[ّ]?رني|remind me(?:\s+to)?)\s+([\s\S]+)$/iu;
-const CORRECT = /^مش\s+([\d٠-٩]+)(?:\s+[^\s،,]+)?\s*[،,]?\s*(?:هم[اا]?|هي|بقوا|بقي|بقى|دول)?\s*([\d٠-٩]+)/u;
-const CORRECT_EN = /^not\s+(\d+)(?:\s+\w+)?\s*,?\s*(?:it'?s|they'?re|but)?\s*(\d+)/i;
+// A whole number (never part of a longer one), optionally with a decimal part.
+const NUM = "[\\d٠-٩]+(?:[.٫][\\d٠-٩]+)?(?![\\d٠-٩])";
+const CORRECT_HEAD = new RegExp(`^(?:لا[،,]?\\s+)?مش\\s+(${NUM})`, "u");
+const CORRECT_HEAD_EN = new RegExp(`^(?:no[,.]?\\s+)?not\\s+(${NUM})`, "iu");
+const FIRST_NUM = new RegExp(`(?<![\\d٠-٩.٫])(${NUM})`, "u");
+
+/** Latin digits, "." as decimal point: "٤٥" → "45", "١٫٥" → "1.5". */
+export function normalNumber(s: string): string {
+  return s.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace("٫", ".");
+}
+
+function parseCorrection(text: string): { from: string; to: string } | null {
+  const head = text.match(CORRECT_HEAD) ?? text.match(CORRECT_HEAD_EN);
+  if (!head) return null;
+  const rest = text.slice(head[0].length);
+  const m = rest.match(FIRST_NUM);
+  if (!m || m.index === undefined) return null;
+  // The new number comes soon after the old one: at most 6 words in between.
+  if (rest.slice(0, m.index).trim().split(/\s+/).filter(Boolean).length > 6) return null;
+  const from = normalNumber(head[1]);
+  const to = normalNumber(m[1]);
+  return Number(from) > 0 && Number(to) > 0 && Number(from) !== Number(to) ? { from, to } : null;
+}
 
 const LISTS: Record<string, "my_tasks" | "my_opportunities" | "overdue"> = {
   "مهامي": "my_tasks", "مهامي النهارده": "my_tasks", "مهامي النهارده ايه": "my_tasks", "my tasks": "my_tasks",
@@ -22,7 +44,6 @@ const LISTS: Record<string, "my_tasks" | "my_opportunities" | "overdue"> = {
   "مهامي المتاخره": "overdue", "overdue tasks": "overdue", "who has overdue tasks": "overdue",
 };
 
-const toInt = (s: string) => Number(normalizeForMatch(s));
 
 export function parseWorkCommand(input: string): WorkCommand | null {
   const text = input.trim();
@@ -30,12 +51,8 @@ export function parseWorkCommand(input: string): WorkCommand | null {
   if (opp?.[1].trim()) return { type: "opportunity", body: opp[1].trim() };
   const task = text.match(TASK) ?? text.match(REMIND);
   if (task?.[1].trim()) return { type: "task", body: task[1].trim() };
-  const fix = text.match(CORRECT) ?? text.match(CORRECT_EN);
-  if (fix) {
-    const from = toInt(fix[1]);
-    const to = toInt(fix[2]);
-    if (from > 0 && to > 0 && from !== to) return { type: "correct_quantity", from, to };
-  }
+  const fix = parseCorrection(text);
+  if (fix) return { type: "correct", ...fix };
   const plain = normalizeForMatch(text).replace(/[؟?!.\s]+$/u, "").replace(/\s+/g, " ");
   const list = LISTS[plain];
   return list ? { type: "list", list } : null;

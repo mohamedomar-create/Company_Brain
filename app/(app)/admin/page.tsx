@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
+import { AssistantStatus, PublishRule } from "@/components/assistant-status";
+import { loadAssistantHealth } from "@/lib/ai/status";
 import { InviteForm } from "./invite-form";
 import { revokeInvitation, saveDirectoryEntry, setMemberActive } from "./actions";
 
@@ -13,13 +15,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const sb = await supabaseServer();
 
   const dirResult = (await searchParams).dir;
-  const [members, invites, budget, usage, accounts, products] = await Promise.all([
+  const [members, invites, budget, usage, accounts, products, health] = await Promise.all([
     sb.from("memberships").select("user_id, display_name, role, department, active").order("display_name"),
     sb.from("invitations").select("id, email, display_name, role").is("accepted_at", null).is("revoked_at", null),
     sb.from("ai_budget").select("cap_egp, reserved_egp, spent_egp, month").order("month", { ascending: false }).limit(1).maybeSingle(),
     sb.from("ai_usage").select("status, month").order("created_at", { ascending: false }).limit(5000),
     sb.from("accounts").select("id, name, aliases, location").order("name").limit(1000),
     sb.from("products").select("id, name, aliases, active").order("name").limit(1000),
+    loadAssistantHealth(sb),
   ]);
   const month = budget.data?.month;
   const monthUsage = (usage.data ?? []).filter((u) => u.month === month);
@@ -33,6 +36,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     <main className="page"><div className="page-inner">
       <h1>{d.adminTitle}</h1>
 
+      <AssistantStatus d={d} h={health} lang={lang} />
+
       <section className="panel">
         <h2>{d.aiBudget}</h2>
         <div className="stats">
@@ -43,6 +48,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <div className="stat">{d.failures}<b>{num(monthUsage.filter((u) => u.status === "failed").length)}</b></div>
         </div>
       </section>
+
+      <PublishRule d={d} />
 
       <section className="panel">
         <h2>{d.invite}</h2>
