@@ -1,5 +1,6 @@
 import { addDays } from "@/lib/domain/dates";
 import { OPEN_STAGES, type Stage } from "@/lib/domain/work";
+import { awaitingReview } from "@/lib/knowledge/review";
 import { mentioned } from "@/lib/work/ground";
 
 /** Rows as read through RLS (a manager sees their department; an admin sees the workspace). */
@@ -16,7 +17,7 @@ export const STALE_DAYS = 14;
 const open = (t: DTask) => t.status === "pending_ack" || t.status === "open" || t.status === "in_progress";
 const openOpp = (o: DOpp) => o.stage !== "won" && o.stage !== "lost";
 
-export function facts(input: { today: string; tasks: DTask[]; opps: DOpp[]; notes: DNote[] }) {
+export function facts(input: { today: string; tasks: DTask[]; opps: DOpp[]; notes: DNote[]; review?: DNote[] }) {
   const { today, tasks, opps, notes } = input;
   const staleBefore = addDays(today, -STALE_DAYS);
   const weekAgo = addDays(today, -7);
@@ -25,7 +26,7 @@ export function facts(input: { today: string; tasks: DTask[]; opps: DOpp[]; note
   const dueToday = openTasks.filter((t) => t.due_on === today);
   const openOpps = opps.filter(openOpp);
   const stale = openOpps.filter((o) => o.updated_at.slice(0, 10) < staleBefore || (o.next_action_date && o.next_action_date < today));
-  const drafts = notes.filter((n) => n.status === "draft" && n.kind !== "policy");
+  const drafts = input.review ?? notes.filter(awaitingReview);
   const newNotes = notes.filter((n) => n.created_at.slice(0, 10) > weekAgo);
   return { openTasks, overdue, dueToday, openOpps, stale, drafts, newNotes };
 }

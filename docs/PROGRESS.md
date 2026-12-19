@@ -180,11 +180,27 @@ Fixed on the way:
 - Symptom: every page returned "Internal Server Error" on Vercel. Cause: the deployment had no environment variables, and the Supabase client throws when URL/key are missing. (The earlier failed build was commit 28852cf, which had only docs.)
 - Fix: missing settings now show a bilingual "Setup needed" page listing the variable names (never values); `/api/chat` answers 503 `not_configured`. Verified locally with no env: `/`, `/login`, `/chat`, `/admin` → 200 setup page. Unit tests 25/25, e2e 9/9 with env.
 
+## Phase 1 — critical fixes (2026-12-18)
+
+Branch `claude/phase1-critical-1797591613`. Every fix has an automated test that failed before the change and passes after it.
+
+| Item | What changed | Test |
+|---|---|---|
+| Tests only on staging | Staging Supabase project and Railway `staging` environment; Playwright guard refuses production; app forces `E2E_TEST_LOGIN` off on production; `scripts/cleanup-test-data.sql` (report, then delete). The 3 E2E accounts on production were deactivated | `test-target`, `test-login-guard`, `tests/db/cleanup` |
+| One fact per note | Title is made from the text; a correction must change the text; before/after view; mismatch badge for old notes whose title number isn't in the text | `tests/db/facts`, `consistency`, E2E «title-only correction impossible» |
+| «مش 45 يوم… 30» | Changes 45 to 30 in the last note or deal mentioned; asks when unsure | `work`, `work-engine`, E2E 45→30 |
+| Assistant failures | Every fallback logged with its reason; status in Settings; banner for admins when it is down; reply language = interface language | `ai-failures`, `ai-health`, `brain`, E2E AI-off |
+| Publishing rule | One rule in the DB, shown in Settings and after every save; policy edits wait for approval | `tests/db/facts`, `brain` |
+| Review count | Dashboard and Knowledge read the same count | `review-count`, E2E count match |
+
+Results: unit 171/171, DB 73/73, E2E 14/14 against staging. Migrations `trusted_facts` and `ai_failures` applied to staging; production waits for the merge and the owner's go-ahead. The cleanup script was run on staging (report, delete, re-seed).
+
+**After merge (owner):** approve applying the two migrations to production; run `scripts/cleanup-test-data.sql` in the production SQL editor as a report first, then with delete on. To turn the assistant on, add the `AI_*` variables in Railway.
+
 ## Known limitations / deferred
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.
 - Built-in Supabase email is rate-limited (about 2 emails/hour; hit during the owner test): custom SMTP (Microsoft 365) is needed before inviting staff.
 - Same fact sent twice in separate messages still creates two notes (exact retries are deduplicated); corrections are done on the Knowledge page.
 - Chat context = current message only. Questions phrased in one language don't find notes written in the other unless an AI provider is on.
-- Correcting a fact by chat (`مش ١٠، هما ٦`) is not built: it needs the record resolution of M3.
 - Rate limiting, push notifications, media: later milestones per spec.

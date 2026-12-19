@@ -3,7 +3,10 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
+import { titleMismatch } from "@/lib/knowledge/consistency";
+import { loadReviewQueue } from "@/lib/knowledge/review";
 import { searchKnowledge } from "@/lib/knowledge/search";
+import type { KnowledgeHit } from "@/lib/knowledge/types";
 import { currentMember, supabaseServer, type Member } from "@/lib/supabase/server";
 import { ArchiveButton } from "./archive-button";
 import { CorrectForm } from "./correct-form";
@@ -26,6 +29,10 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const sb = await supabaseServer();
   const itemId = one(sp.item);
+  const q = one(sp.q);
+  const showItem = !!itemId && /^[0-9a-f-]{36}$/i.test(itemId);
+  // List data is loaded here (not in an async child) so the page renders in one pass.
+  const list = showItem ? null : await loadList(sb, member, q);
 
   return (
     <main className="page"><div className="page-inner">
@@ -35,9 +42,9 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
         <input id="kq" className="input" name="q" defaultValue={one(sp.q)} placeholder={d.kSearch} maxLength={500} dir="auto" />
         <button className="btn">{d.kSearchBtn}</button>
       </Form>
-      {itemId && /^[0-9a-f-]{36}$/i.test(itemId)
-        ? <Detail sb={sb} d={d} lang={lang} member={member} id={itemId} error={one(sp.error) as KnowledgeError | undefined} />
-        : <List sb={sb} d={d} lang={lang} member={member} q={one(sp.q)} />}
+      {showItem
+        ? <Detail sb={sb} d={d} lang={lang} member={member} id={itemId!} error={one(sp.error) as KnowledgeError | undefined} />
+        : <List d={d} lang={lang} data={list!} />}
     </div></main>
   );
 }
@@ -45,20 +52,44 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
 const fmtDate = (iso: string, lang: string) =>
   new Date(iso).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { year: "numeric", month: "short", day: "numeric" });
 
-function Badges({ d, it }: { d: Dict; it: Pick<Item, "kind" | "status" | "verification"> & { corrected?: boolean } }) {
+function Badges({ d, it }: {
+  d: Dict; it: Pick<Item, "kind" | "status" | "verification"> & { corrected?: boolean; title?: string; content?: string };
+}) {
+  const mismatch = it.title && it.content ? titleMismatch(it.title, it.content).length > 0 : false;
   return (
     <span className="badges">
       <span className="badge">{d.kKind[it.kind]}</span>
       <span className={`badge ${it.status}`}>{d.kStatus[it.status]}</span>
       {it.status === "published" && <span className={`badge ${it.verification}`}>{d.kVerification[it.verification]}</span>}
       {it.corrected && <span className="badge">{d.kCorrected}</span>}
+      {mismatch && <span className="badge warn" data-testid="mismatch">{d.kMismatchBadge}</span>}
     </span>
   );
 }
 
-async function List({ sb, d, lang, member, q }: { sb: Sb; d: Dict; lang: string; member: Member; q?: string }) {
-  if (q) {
-    const hits = (await searchKnowledge(sb, q)) ?? [];
+type ListData = { hits: KnowledgeHit[] | null; review: Item[]; recent: Item[] };
+
+async function loadList(sb: Sb, member: Member, q?: string): Promise<ListData> {
+  if (q) return { hits: (await searchKnowledge(sb, q)) ?? [], review: [], recent: [] };
+  // RLS returns only what this member may see. Awaiting review uses the one shared definition (same as the dashboard).
+  const [{ data }, review] = await Promise.all([
+    sb.from("knowledge_items").select(COLS).eq("status", "published").order("updated_at", { ascending: false }).limit(50),
+    loadReviewQueue<Item>(sb),
+  ]);
+  const isAdmin = member.role === "admin";
+  const mine = review.filter((i) => i.author_id === member.userId);
+  const published = ((data ?? []) as Item[]).filter((i) => i.status === "published");
+  return {
+    hits: null,
+    review: isAdmin ? review : [],
+    // Non-admins see their own drafts with the latest published notes.
+    recent: [...(isAdmin ? [] : mine), ...published].slice(0, 50),
+  };
+}
+
+function List({ d, lang, data }: { d: Dict; lang: string; data: ListData }) {
+  if (data.hits) {
+    const hits = data.hits;
     return (
       <section className="panel">
         <h2>{d.kResults}</h2>
@@ -76,15 +107,7 @@ async function List({ sb, d, lang, member, q }: { sb: Sb; d: Dict; lang: string;
       </section>
     );
   }
-
-  // RLS returns only what this member may see: own items, published workspace items, and (admins) all drafts.
-  const { data } = await sb.from("knowledge_items").select(COLS)
-    .in("status", ["draft", "published"]).order("updated_at", { ascending: false }).limit(100);
-  const items = (data ?? []) as Item[];
-  const isAdmin = member.role === "admin";
-  const review = isAdmin ? items.filter((i) => i.status === "draft" && i.author_id !== member.userId) : [];
-  const recent = items.filter((i) => !review.includes(i)).slice(0, 50);
-
+  const { review, recent } = data;
   const rows = (list: Item[]) => (
     <ul className="rows">
       {list.map((i) => (
@@ -98,7 +121,12 @@ async function List({ sb, d, lang, member, q }: { sb: Sb; d: Dict; lang: string;
   );
   return (
     <>
-      {review.length > 0 && <section className="panel"><h2>{d.kReview} ({review.length})</h2>{rows(review)}</section>}
+      {review.length > 0 && (
+        <section className="panel">
+          <h2>{d.kReview} <span className="count" data-testid="review-count">{review.length}</span></h2>
+          {rows(review)}
+        </section>
+      )}
       <section className="panel">
         <h2>{d.kRecent}</h2>
         {recent.length === 0 ? <p className="muted">{d.kEmpty}</p> : rows(recent)}
@@ -146,6 +174,9 @@ async function Detail({ sb, d, lang, member, id, error }: {
         <h2 dir="auto">{item.title}</h2>
         <Badges d={d} it={{ ...item, corrected: !!item.supersedes_id }} />
         <p className="content" dir="auto">{item.content}</p>
+        {current && titleMismatch(item.title, item.content).length > 0 && (
+          <p role="status" className="notice">{d.kMismatch.replace("{nums}", titleMismatch(item.title, item.content).join("، "))}</p>
+        )}
         <p className="muted">
           {d.kBy}: {(author.data as { display_name: string } | null)?.display_name ?? "—"} · {fmtDate(item.observed_at, lang)}
         </p>
@@ -168,7 +199,7 @@ async function Detail({ sb, d, lang, member, id, error }: {
       {canCorrect && (
         <section className="panel">
           <h2>{d.kCorrect}</h2>
-          <CorrectForm d={d} id={item.id} title={item.title} content={item.content} />
+          <CorrectForm d={d} id={item.id} content={item.content} policy={item.kind === "policy"} />
         </section>
       )}
 

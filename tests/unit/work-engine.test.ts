@@ -34,6 +34,7 @@ function world(dir: unknown[] = [], extraTables: Parameters<typeof fakeSb>[1] = 
       return { id: p.id, payload: p.payload };
     },
     update_opportunity: () => ({ id: "opp-1", version: 3, changed: true }),
+    correct_knowledge: (a) => ({ id: "k2", title: a.p_content, changed: true, status: "published" }),
   }, {
     pending_actions: () => pend.filter((p) => p.open).slice(-1).map((p) => ({ id: p.id, payload: p.payload })),
     accounts: [{ id: "acc-2", name: "مستشفى النيل التخصصي" }],
@@ -271,5 +272,51 @@ describe("AI hints are grounded in the message", () => {
     ai.interpret.mockResolvedValue(interp({ description: "أتصل بالدكتور علي", when: "الخميس" }, "task.create"));
     await handleMessage(w.sb, ctx, "m1", "لازم أتصل بالدكتور علي الخميس");
     expect(w.calls.find((c) => c.fn === "create_task")!.args).toMatchObject({ p_title: "أتصل بالدكتور علي", p_due_on: "2026-12-17", p_key: "ai:task" });
+  });
+});
+
+describe("«مش X، Y» corrections go to the item the user touched last", () => {
+  const note = { id: "k1", title: "مستشفى الأمل بتدفع بعد ٤٥ يوم", content: "مستشفى الأمل بتدفع بعد ٤٥ يوم", status: "published", kind: "observation" };
+  const opp45 = { id: "opp-1", version: 2, quantity: 45, description: "كمامات", value: null, currency: null, stage: "identified", account: { name: "مستشفى النيل" } };
+
+  const noteWorld = (messages: Record<string, unknown>[], opportunities: Record<string, unknown>[] = []) =>
+    world([], { messages, knowledge_items: [note], opportunities });
+
+  it("«مش 45 يوم، هي 30» corrects the note to 30, keeping its digit style, with before and after", async () => {
+    const w = noteWorld([{ meta: { cards: [{ type: "knowledge_draft", id: "k1", title: note.title }] } }]);
+    const out = await handleMessage(w.sb, ctx, "m7", "مش 45 يوم، هي 30");
+    const call = w.calls.find((c) => c.fn === "correct_knowledge")!;
+    expect(call.args).toMatchObject({ p_id: "k1", p_content: "مستشفى الأمل بتدفع بعد ٣٠ يوم" });
+    expect(w.fn()).not.toContain("update_opportunity");
+    expect(out.content).toContain("٤٥");
+    expect(out.content).toContain("٣٠");
+    expect(out.meta.cards![0]).toMatchObject({ type: "knowledge_draft", id: "k2" });
+  });
+
+  it("the most recently shown item wins over older ones", async () => {
+    const w = noteWorld([
+      { meta: { cards: [{ type: "knowledge_source", id: "k1", title: note.title }] } },
+      { meta: { cards: [{ type: "opportunity", id: "opp-1" }] } },
+    ], [opp45]);
+    await handleMessage(w.sb, ctx, "m8", "مش ٤٥، ٣٠");
+    expect(w.fn()).toContain("correct_knowledge");
+    expect(w.fn()).not.toContain("update_opportunity");
+  });
+
+  it("asks which one when the last reply showed a note and a deal with that number", async () => {
+    const w = noteWorld([{ meta: { cards: [{ type: "knowledge_draft", id: "k1", title: note.title }, { type: "opportunity", id: "opp-1" }] } }], [opp45]);
+    const q = await handleMessage(w.sb, ctx, "m9", "مش 45، 30");
+    expect((q.meta.cards![0] as { options: { value: string }[] }).options.map((o) => o.value)).toEqual(["note:k1", "opp:opp-1"]);
+    expect(w.fn()).not.toContain("correct_knowledge");
+    const done = await handleMessage(w.sb, ctx, "m10", "2");
+    expect(w.calls.find((c) => c.fn === "update_opportunity")!.args).toMatchObject({ p_patch: { quantity: 30 } });
+    expect(done.content).toContain("30");
+  });
+
+  it("says plainly when nothing it knows has that number", async () => {
+    const w = world([], { messages: [], knowledge_items: [], opportunities: [] });
+    const out = await handleMessage(w.sb, ctx, "m11", "مش 45 يوم، هي 30");
+    expect(out.content).toContain("مالقيتش");
+    expect(out.content).toContain("45");
   });
 });

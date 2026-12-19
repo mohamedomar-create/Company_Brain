@@ -29,7 +29,7 @@ describe("dashboard facts", () => {
     expect(f.openTasks).toHaveLength(3);
     expect(f.openOpps).toHaveLength(3);
     expect(f.stale).toHaveLength(2); // untouched 27 days + next action date passed; closed deals never stale
-    expect(f.drafts).toHaveLength(1);
+    expect(f.drafts).toHaveLength(2); // every draft awaits review (lib/knowledge/review.ts)
     expect(f.newNotes).toHaveLength(2);
   });
 

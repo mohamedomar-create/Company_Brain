@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { isProductionDb } from "@/lib/test-target";
 
 /** Server environment, validated once. Never import this file from client components. */
 const schema = z.object({
@@ -37,6 +38,11 @@ export function env(): Env {
       throw new Error(`Invalid server environment: ${fields}. See .env.example.`);
     }
     cached = parsed.data;
+    // Test login can never be switched on against the production database.
+    if (cached.E2E_TEST_LOGIN === "true" && isProductionDb(cached.NEXT_PUBLIC_SUPABASE_URL)) {
+      console.error("E2E_TEST_LOGIN ignored: the database is production.");
+      cached = { ...cached, E2E_TEST_LOGIN: "false" };
+    }
   }
   return cached;
 }

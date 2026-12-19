@@ -18,6 +18,7 @@ import {
 } from "@/components/work";
 import { createTask } from "../work/actions";
 import { reviewKnowledge } from "../knowledge/actions";
+import { loadReviewQueue } from "@/lib/knowledge/review";
 
 type PipelineRow = { stage: string; currency: string | null; opportunities: number; with_value: number; total_value: number | null };
 const LIMIT = 8;
@@ -36,7 +37,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const today = cairoToday();
   const since = `${addDays(today, -56)}T00:00:00Z`;
 
-  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ] = await Promise.all([
+  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ, review] = await Promise.all([
     sb.from("tasks").select("id, title, due_on, status, version, assignee_id, creator_id, opportunity_id, updated_at, done_at")
       .or(`status.in.(pending_ack,open,in_progress),done_at.gte.${since}`).limit(2000),
     sb.from("opportunities").select(`${OPP_COLS}, account_id, product_id, created_at`).limit(2000),
@@ -46,6 +47,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     sb.from("products").select("id, name, aliases").limit(1000),
     sb.from("memberships").select("user_id, display_name, department, active").order("display_name"),
     sb.rpc("pipeline_summary"),
+    loadReviewQueue<DNote>(sb),
   ]);
   const tasks = (tasksQ.data ?? []) as DTask[];
   const opps = (oppsQ.data ?? []) as unknown as (DOpp & OppRow)[];
@@ -58,7 +60,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const isAdmin = member.role === "admin";
   const team = people.filter((p) => isAdmin || canManage(v, p.user_id, peopleMap));
 
-  const f = facts({ today, tasks, opps, notes });
+  const f = facts({ today, tasks, opps, notes, review: isAdmin ? review : [] });
   const money = Object.entries(pipe.reduce<Record<string, number>>((acc, r) => {
     if (r.currency && r.total_value != null) acc[r.currency] = (acc[r.currency] ?? 0) + Number(r.total_value);
     return acc;
@@ -124,7 +126,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             )}
             {isAdmin && f.drafts.length > 0 && (
               <>
-                <h3 className="group-label">{d.dash.reviewNote} <span className="count">{f.drafts.length}</span></h3>
+                <h3 className="group-label">{d.dash.reviewNote} <span className="count" data-testid="review-count">{f.drafts.length}</span></h3>
                 <ul className="list">
                   {f.drafts.slice(0, LIMIT).map((n) => (
                     <li key={n.id} className="item">

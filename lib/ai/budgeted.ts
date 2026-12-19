@@ -6,6 +6,7 @@ import { env } from "@/lib/env";
 import { AiError, structuredCall } from "./adapter";
 import { aiConfig } from "./config";
 import { costEgp, maxReservationEgp } from "./cost";
+import { recordAiFailure, type AiFailure } from "./failures";
 
 export type AiResult<T> = { ok: true; value: T } | { ok: false; reason: "off" | "budget" | "error" };
 
@@ -18,8 +19,13 @@ export async function budgetedCall<T>(
   ctx: { workspaceId: string; userId: string },
   args: { purpose: string; system: string; user: string; schemaName: string; schema: object; output: z.ZodType<T> },
 ): Promise<AiResult<T>> {
+  // Every way of not getting an answer is recorded with its real reason (Settings shows them).
+  const fail = async <R extends "off" | "budget" | "error">(reason: R, code: AiFailure) => {
+    await recordAiFailure(sb, ctx, args.purpose, code);
+    return { ok: false as const, reason };
+  };
   const cfg = aiConfig();
-  if (!cfg) return { ok: false, reason: "off" };
+  if (!cfg) return fail("off", "not_configured");
   const secret = env().BRAIN_SERVER_SECRET;
   const requestId = randomUUID();
   const reserve = maxReservationEgp(cfg, args.system.length + args.user.length + JSON.stringify(args.schema).length, cfg.maxOutputTokens);
@@ -29,8 +35,8 @@ export async function budgetedCall<T>(
     p_request_id: requestId, p_purpose: args.purpose, p_provider: cfg.provider, p_model: cfg.model,
     p_max_cost_egp: reserve, p_fx_rate: cfg.fxEgpPerUsd, p_price_version: cfg.priceVersion,
   });
-  if (rErr) return { ok: false, reason: "error" };
-  if (!r?.ok) return { ok: false, reason: "budget" };
+  if (rErr) return fail("error", "reserve_failed");
+  if (!r?.ok) return fail("budget", "budget");
 
   const settle = (status: "settled" | "failed", inTok: number | null, outTok: number | null, cost: number, code?: string) =>
     sb.rpc("ai_settle", {
@@ -45,10 +51,11 @@ export async function budgetedCall<T>(
       ? costEgp(cfg, usage.inputTokens, usage.outputTokens) : reserve;
     const parsed = args.output.safeParse(json);
     await settle("settled", usage.inputTokens, usage.outputTokens, cost, parsed.success ? undefined : "invalid_output");
-    return parsed.success ? { ok: true, value: parsed.data } : { ok: false, reason: "error" };
+    return parsed.success ? { ok: true, value: parsed.data } : fail("error", "invalid_output");
   } catch (e) {
     const err = e instanceof AiError ? e : new AiError("network", String(e), true);
     await settle("failed", null, null, err.maybeBilled ? reserve : 0, err.code);
-    return { ok: false, reason: "error" };
+    const status = err.message.match(/provider status (\d{3})/)?.[1];
+    return fail("error", status ? `http_${Number(status)}` : (err.code as AiFailure));
   }
 }

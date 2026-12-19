@@ -2,15 +2,16 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { answer } from "@/lib/ai/answer";
 import { aiConfig } from "@/lib/ai/config";
+import { recordAiFailure } from "@/lib/ai/failures";
 import { interpret } from "@/lib/ai/interpret";
 import { isQuestion, noteTitle, parseCommand } from "@/lib/domain/chat";
-import type { Lang } from "@/lib/i18n";
+import { t, type Lang } from "@/lib/i18n";
 import { sourceCard } from "@/lib/knowledge/answer";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit, SourceCard } from "@/lib/knowledge/types";
 import { parseWorkCommand } from "@/lib/domain/work";
 import {
-  answerFor, correctQuantity, draftOpportunity, draftTask, finishOpportunity, finishTask, listWork, offerRecord, openPending,
+  answerFor, correctNumber, draftOpportunity, draftTask, finishOpportunity, finishTask, listWork, offerRecord, openPending,
   resume, type Hooks, type WorkCard,
 } from "@/lib/work/engine";
 import { groundedMoney, groundedQuantity, mentioned } from "@/lib/work/ground";
@@ -25,7 +26,7 @@ type Ctx = { workspaceId: string; userId: string; uiLang: Lang };
 
 const T = {
   ar: {
-    saved: (title: string) => `تمام، حفظت المعلومة دي كمسودة: «${title}». هتفضل خاصة بيك لحد ما تتراجع وتتنشر.`,
+    saved: (title: string) => `تمام، حفظت المعلومة دي كمسودة: «${title}».`,
     published: (title: string) => `تمام، سجلت المعلومة ونشرتها للشركة: «${title}».`,
     policy: (title: string) => `سجلت السياسة كمسودة: «${title}». مش هتتطبق غير لما الأدمن يعتمدها.`,
     dup: (title: string) => `المعلومة دي متسجلة قبل كده: «${title}».`,
@@ -34,7 +35,7 @@ const T = {
       "• «سجل معلومة: …» أحفظ معلومة، أو اسأل سؤال / «ابحث: …» وأدور في المسجل.",
       "• «فرصة: مستشفى النيل محتاجة ١٠ أجهزة BiPAP، وهتابع معاهم يوم الخميس» أسجل فرصة ومهمة متابعة.",
       "• «مهمة: أكلم المورد بكرة» أو «فكرني أبعت العرض يوم الأحد» أسجل مهمة.",
-      "• «مش ١٠ أجهزة، هما ٦» أصحح الكمية في آخر فرصة.",
+      "• «مش ٤٥ يوم، هي ٣٠» أصحح الرقم في آخر معلومة أو فرصة اتكلمنا عنها.",
       "• «مهامي»، «فرصي المفتوحة»، «مين عنده مهام متأخرة؟».",
     ].join("\n"),
     expired: "السؤال ده انتهى أو اتجاوب قبل كده. ابعت طلبك تاني.",
@@ -49,7 +50,7 @@ const T = {
     unverified: "غير مؤكدة",
   },
   en: {
-    saved: (title: string) => `Done — saved as a draft note: “${title}”. It stays private to you until reviewed and published.`,
+    saved: (title: string) => `Done — saved as a draft note: “${title}”.`,
     published: (title: string) => `Done — saved and published to the company: “${title}”.`,
     policy: (title: string) => `Saved as a policy draft: “${title}”. It is not in force until an admin approves it.`,
     dup: (title: string) => `That note was already saved: “${title}”.`,
@@ -58,7 +59,7 @@ const T = {
       "• “note: …” saves a note; ask a question or “search: …” to look through what's recorded.",
       "• “opportunity: Nile Hospital needs 10 BiPAP units, follow up Thursday” records an opportunity and a follow-up task.",
       "• “task: call the supplier tomorrow” or “remind me to send the quote on Sunday” records a task.",
-      "• “not 10, it's 6” corrects the quantity of the last opportunity.",
+      "• “not 45 days, it's 30” corrects the number in the last note or opportunity we talked about.",
       "• “my tasks”, “my open opportunities”, “overdue tasks”.",
     ].join("\n"),
     expired: "That question has expired or was already answered. Send your request again.",
@@ -74,9 +75,12 @@ const T = {
   },
 };
 
-/** Arabic script present → reply in Arabic, otherwise follow the UI language. */
-function replyLang(text: string, uiLang: Lang): Lang {
-  return /[؀-ۿ]/.test(text) ? "ar" : /[A-Za-z]/.test(text) ? "en" : uiLang;
+/**
+ * Replies are always in the member's chosen language. A Latin word in an Arabic conversation ("dpc", a model
+ * number) never switches it to English.
+ */
+function replyLang(_text: string, uiLang: Lang): Lang {
+  return uiLang;
 }
 
 async function saveNote(
@@ -88,9 +92,12 @@ async function saveNote(
   });
   if (error || !data) return { status: "failed", content: s.saveFailed, meta: { retry: true, ai } };
   const msg = data.duplicate ? s.dup : data.kind === "policy_draft" ? s.policy : data.status === "published" ? s.published : s.saved;
+  // The publishing rule, word for word as Settings shows it (one rule, one wording).
+  const rule = t(lang).pubRule;
+  const line = data.duplicate ? null : data.kind === "policy_draft" ? rule[2] : data.status === "published" ? rule[0] : rule[1];
   return {
     status: "done",
-    content: msg(data.title),
+    content: line ? `${msg(data.title)}\n${line}` : msg(data.title),
     meta: { ai, cards: [{ type: "knowledge_draft", id: data.id, title: data.title, status: data.status, kind: data.kind }] },
   };
 }
@@ -112,8 +119,7 @@ const abstain = (lang: Lang, ai = false): BrainOutput => ({ status: "done", cont
 
 /** Answer from permitted sources only: AI synthesis when available, otherwise the source list. */
 async function answerFrom(sb: SupabaseClient, ctx: Ctx, question: string, hits: KnowledgeHit[], lang: Lang): Promise<BrainOutput> {
-  if (!aiConfig()) return listSources(hits, lang);
-  const r = await answer(sb, ctx, question, hits);
+  const r = await answer(sb, ctx, question, hits); // records the reason itself when it cannot answer
   if (!r.ok) return listSources(hits, lang); // budget/error: still show the evidence, never a guess
   if (!r.value.found) return abstain(lang, true);
   return { status: "done", content: r.value.text, meta: { ai: true, cards: r.value.cited.map(sourceCard) } };
@@ -146,7 +152,7 @@ export async function handleMessage(
   }
   const work = parseWorkCommand(text);
   if (work?.type === "list") return listWork(sb, ctx, work.list, lang);
-  if (work?.type === "correct_quantity") return correctQuantity(sb, ctx, messageId, work.from, work.to, lang);
+  if (work?.type === "correct") return correctNumber(sb, ctx, messageId, work.from, work.to, lang);
   if (work?.type === "task") return finishTask(sb, draftTask(messageId, "task", work.body), lang);
   if (work?.type === "opportunity") {
     const d = await draftOpportunity(sb, messageId, "opp", work.body);
@@ -167,7 +173,10 @@ export async function handleMessage(
     const hits = await searchKnowledge(sb, text);
     if (!hits) return { status: "failed", content: s.searchFailed, meta: { retry: true } };
     if (hits.length) return answerFrom(sb, ctx, text, hits, lang);
-    if (!aiConfig()) return abstain(lang);
+    if (!aiConfig()) {
+      await recordAiFailure(sb, ctx, "chat.interpret", "not_configured");
+      return abstain(lang);
+    }
   }
 
   // 3. One economical model call, behind the budget guard.
@@ -191,7 +200,7 @@ export async function handleMessage(
   const v = r.value;
   if (v.intent === "knowledge.capture" && v.note_content?.trim()) {
     const content = v.note_content.trim();
-    return saveNote(sb, messageId, noteTitle(v.note_title?.trim() || content), content, "observation", lang, true);
+    return saveNote(sb, messageId, noteTitle(content), content, "observation", lang, true);
   }
   if (v.intent === "knowledge.question") {
     const query = v.search_query?.trim() || text;

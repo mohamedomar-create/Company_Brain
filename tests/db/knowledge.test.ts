@@ -174,7 +174,7 @@ describe("corrections keep history and change answers", () => {
 
   it("rejects empty corrections and is a no-op when nothing changed", async () => {
     const v1 = await note(s.empA, "معلومة ثابتة");
-    await expect(correct(s.empA, v1.id, "", "y")).rejects.toThrow(/invalid/);
+    await expect(correct(s.empA, v1.id, "any title", "  ")).rejects.toThrow(/invalid/);
     const same = await correct(s.empA, v1.id, v1.title, "معلومة ثابتة");
     expect(same).toMatchObject({ id: v1.id, changed: false });
   });

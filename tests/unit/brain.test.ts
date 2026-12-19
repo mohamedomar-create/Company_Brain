@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { t } from "@/lib/i18n";
 import type { KnowledgeHit } from "@/lib/knowledge/types";
 
 const ai = vi.hoisted(() => ({ on: false, interpret: vi.fn(), answer: vi.fn() }));
 vi.mock("@/lib/ai/config", () => ({ aiConfig: () => (ai.on ? { model: "m" } : null) }));
 vi.mock("@/lib/ai/interpret", () => ({ interpret: ai.interpret }));
 vi.mock("@/lib/ai/answer", () => ({ answer: ai.answer }));
+vi.mock("@/lib/env", () => ({ env: () => ({ BRAIN_SERVER_SECRET: "test-secret" }) }));
 
 const { handleMessage } = await import("@/lib/brain");
 
@@ -36,13 +38,19 @@ function fakeSb(results: { search?: KnowledgeHit[] | null; save?: Record<string,
 }
 const ctx = { workspaceId: "w", userId: "u", uiLang: "ar" as const };
 
-beforeEach(() => { ai.on = false; ai.interpret.mockReset(); ai.answer.mockReset(); });
+beforeEach(() => {
+  ai.on = false; ai.interpret.mockReset(); ai.answer.mockReset();
+  // Like the real helpers with no provider configured.
+  ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
+  ai.answer.mockResolvedValue({ ok: false, reason: "off" });
+});
 
 describe("manual mode (no AI provider)", () => {
   it("answers a question from permitted sources with source cards", async () => {
     const { sb, calls } = fakeSb({ search: [hit(1, { status: "draft" })] });
     const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
     expect(calls.map((c) => c.fn)).toEqual(["search_knowledge"]);
+    expect(ai.answer).toHaveBeenCalledTimes(1); // tried, and its failure is recorded inside
     expect(out.content).toContain("محتوى 1");
     expect(out.content).toContain("مسودة");
     expect(out.meta.cards).toEqual([expect.objectContaining({ type: "knowledge_source", id: "id-1" })]);
@@ -103,6 +111,19 @@ describe("manual mode (no AI provider)", () => {
     const out = await handleMessage(sb, ctx, "m1", "سجل معلومة: مستشفى النيل بتدفع بعد ٦٠ يوم");
     expect(out.content).toContain("نشرتها");
   });
+
+  it("every save reply states the publishing rule exactly as Settings shows it", async () => {
+    const rule = t("ar").pubRule;
+    const cases: [Record<string, unknown>, string, string][] = [
+      [{ id: "n", title: "t", status: "published", kind: "observation", duplicate: false }, "سجل معلومة: أ", rule[0]],
+      [{ id: "n", title: "t", status: "draft", kind: "observation", duplicate: false }, "سجل معلومة: ب", rule[1]],
+      [{ id: "n", title: "t", status: "draft", kind: "policy_draft", duplicate: false }, "سجل سياسة: ج", rule[2]],
+    ];
+    for (const [save, text, line] of cases) {
+      const out = await handleMessage(fakeSb({ save }).sb, ctx, "m1", text);
+      expect(out.content).toContain(line);
+    }
+  });
 });
 
 describe("AI mode", () => {
@@ -139,5 +160,27 @@ describe("AI mode", () => {
     expect(calls.map((c) => c.args.p_query)).toEqual(["مستشفى النيل بتدفع امتى؟", "Nile Hospital payment"]);
     expect(out.content).toContain("مفيش معلومة مسجلة");
     expect(ai.answer).not.toHaveBeenCalled();
+  });
+});
+
+describe("the reply language never switches", () => {
+  it("a Latin word in an Arabic conversation gets an Arabic reply", async () => {
+    const { sb } = fakeSb({ search: [] });
+    const out = await handleMessage(sb, ctx, "m1", "dpc");
+    expect(out.content).toMatch(/[\u0600-\u06FF]/);
+    expect(out.content).not.toMatch(/Nothing is recorded|unavailable/);
+  });
+  it("an English-language member gets English even when typing Arabic", async () => {
+    const { sb } = fakeSb({ search: [] });
+    const out = await handleMessage(sb, { ...ctx, uiLang: "en" }, "m1", "سعر جهاز الرنين كام؟");
+    expect(out.content).toContain("Nothing is recorded");
+  });
+});
+
+describe("assistant fallbacks are recorded", () => {
+  it("an unanswered question with no provider is logged as not_configured", async () => {
+    const { sb, calls } = fakeSb({ search: [] });
+    await handleMessage(sb, ctx, "m1", "سعر جهاز الرنين كام؟");
+    expect(calls.find((c) => c.fn === "ai_log_failure")?.args).toMatchObject({ p_reason: "not_configured", p_purpose: "chat.interpret" });
   });
 });

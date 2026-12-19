@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { NavLinks, type NavItem } from "@/components/nav-links";
+import { AssistantBanner } from "@/components/assistant-status";
+import { loadAssistantHealth } from "@/lib/ai/status";
 import { logout, setLanguage } from "../actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -28,6 +30,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/knowledge", label: d.navKnowledge, icon: "knowledge" },
     ...(member.role === "admin" ? [{ href: "/admin", label: d.navAdmin, icon: "admin" as const }] : []),
   ];
+  // Admins are told on every page when the assistant is down, with the real reason.
+  const health = member.role === "admin" ? await loadAssistantHealth(await supabaseServer()) : null;
   const brand = (
     <span className="brand"><span className="brand-mark" aria-hidden>CB</span>{d.appName}</span>
   );
@@ -52,6 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
       <div className="main">
         <header className="topbar">{brand}{footer}</header>
+        {health && <AssistantBanner d={d} h={health} />}
         {children}
       </div>
     </div>
