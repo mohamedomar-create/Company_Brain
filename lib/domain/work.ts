@@ -4,7 +4,7 @@ import { normalizeForMatch } from "./dates";
 export type WorkCommand =
   | { type: "opportunity"; body: string }
   | { type: "task"; body: string }
-  | { type: "list"; list: "my_tasks" | "my_opportunities" | "overdue" }
+  | { type: "list"; list: WorkList }
   /** «مش ٤٥ يوم، هي ٣٠»: a number the user just said or saw is wrong. Numbers as Latin digit strings. */
   | { type: "correct"; from: string; to: string };
 
@@ -35,9 +35,12 @@ function parseCorrection(text: string): { from: string; to: string } | null {
   return Number(from) > 0 && Number(to) > 0 && Number(from) !== Number(to) ? { from, to } : null;
 }
 
-const LISTS: Record<string, "my_tasks" | "my_opportunities" | "overdue"> = {
-  "مهامي": "my_tasks", "مهامي النهارده": "my_tasks", "مهامي النهارده ايه": "my_tasks", "my tasks": "my_tasks",
-  "my tasks today": "my_tasks",
+/** "today" = what is due today (and anything overdue, said apart), not every open task (item 19). */
+export type WorkList = "my_tasks" | "today" | "my_opportunities" | "overdue";
+const LISTS: Record<string, WorkList> = {
+  "مهامي": "my_tasks", "مهامي المفتوحه": "my_tasks", "my tasks": "my_tasks", "my open tasks": "my_tasks",
+  "مهامي النهارده": "today", "مهامي النهارده ايه": "today", "مهام النهارده": "today", "مهامي اليوم": "today",
+  "my tasks today": "today", "today's tasks": "today", "todays tasks": "today",
   "فرصي": "my_opportunities", "فرصي المفتوحه": "my_opportunities", "my opportunities": "my_opportunities",
   "my open opportunities": "my_opportunities",
   "مين عنده مهام متاخره": "overdue", "المهام المتاخره": "overdue", "مهام متاخره": "overdue",

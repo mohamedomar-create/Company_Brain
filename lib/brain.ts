@@ -6,7 +6,9 @@ import { recordAiFailure } from "@/lib/ai/failures";
 import { interpret } from "@/lib/ai/interpret";
 import { isQuestion, noteTitle, parseCommand } from "@/lib/domain/chat";
 import { t, type Lang } from "@/lib/i18n";
-import { sourceCard } from "@/lib/knowledge/answer";
+import { bestHits, factLine, factMeta, sourceCard } from "@/lib/knowledge/answer";
+import { localDigits } from "@/lib/format";
+import { cairoToday } from "@/lib/domain/dates";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit, SourceCard } from "@/lib/knowledge/types";
 import { parseWorkCommand } from "@/lib/domain/work";
@@ -45,9 +47,7 @@ const T = {
     saveFailed: "ماقدرتش أحفظ المعلومة. جرب تاني.",
     searchFailed: "ماقدرتش أدور دلوقتي. جرب تاني.",
     none: "مفيش معلومة مسجلة عن ده لحد دلوقتي. لو تعرفها، اكتب «سجل معلومة: …».",
-    found: "دي المعلومات المسجلة اللي ليها علاقة:",
-    draft: "مسودة",
-    unverified: "غير مؤكدة",
+    found: "لقيت أكتر من معلومة مسجلة عن ده:",
   },
   en: {
     saved: (title: string) => `Done — saved as a draft note: “${title}”.`,
@@ -69,9 +69,7 @@ const T = {
     saveFailed: "I couldn't save the note. Please try again.",
     searchFailed: "I couldn't search right now. Please try again.",
     none: "Nothing is recorded about that yet. If you know it, write “note: …”.",
-    found: "Here is what's recorded about that:",
-    draft: "draft",
-    unverified: "unverified",
+    found: "More than one note is recorded about that:",
   },
 };
 
@@ -102,30 +100,42 @@ async function saveNote(
   };
 }
 
-const sep = { ar: "، ", en: ", " };
-
-/** Deterministic answer: list the permitted matching records with a short excerpt each. */
-function listSources(hits: KnowledgeHit[], lang: Lang, ai = false): BrainOutput {
-  const s = T[lang];
-  const lines = hits.map((h) => {
-    const flags = [h.status === "draft" ? s.draft : null, h.verification === "unverified" ? s.unverified : null].filter(Boolean);
-    const excerpt = h.content.length > 160 ? h.content.slice(0, 159) + "…" : h.content;
-    return `• ${h.title} (${h.observed_at.slice(0, 10)}${flags.map((f) => sep[lang] + f).join("")}): ${excerpt}`;
-  });
-  return { status: "done", content: [s.found, ...lines].join("\n"), meta: { ai, cards: hits.map(sourceCard) } };
+/**
+ * Deterministic answer (item 7): the best match as one line — the fact, when it was recorded, how sure —
+ * then its source card. Several equally good matches are listed one line each, never a weaker one.
+ */
+function listSources(all: KnowledgeHit[], lang: Lang, ai = false): BrainOutput {
+  const hits = bestHits(all);
+  const today = cairoToday();
+  const lines = hits.length === 1
+    ? [factLine(hits[0], lang, today)]
+    : [T[lang].found, ...hits.map((h) => `• ${factLine(h, lang, today)}`)];
+  return { status: "done", content: lines.join("\n"), meta: { ai, cards: hits.map(sourceCard) } };
 }
 
 const abstain = (lang: Lang, ai = false): BrainOutput => ({ status: "done", content: T[lang].none, meta: { ai } });
 
-/** Answer from permitted sources only: AI synthesis when available, otherwise the source list. */
-async function answerFrom(sb: SupabaseClient, ctx: Ctx, question: string, hits: KnowledgeHit[], lang: Lang): Promise<BrainOutput> {
+/** Answer from permitted sources only: AI synthesis when available, otherwise the best source as one line. */
+async function answerFrom(sb: SupabaseClient, ctx: Ctx, question: string, all: KnowledgeHit[], lang: Lang): Promise<BrainOutput> {
+  const hits = bestHits(all);
   const r = await answer(sb, ctx, question, hits); // records the reason itself when it cannot answer
   if (!r.ok) return listSources(hits, lang); // budget/error: still show the evidence, never a guess
   if (!r.value.found) return abstain(lang, true);
-  return { status: "done", content: r.value.text, meta: { ai: true, cards: r.value.cited.map(sourceCard) } };
+  const cited = r.value.cited;
+  // One line first: the answer, then when it was recorded and how sure (from the one note it rests on).
+  const content = cited.length === 1 ? `${r.value.text} — ${factMeta(cited[0], lang, cairoToday())}` : r.value.text;
+  return { status: "done", content: localDigits(content, lang), meta: { ai: true, cards: cited.map(sourceCard) } };
 }
 
+/** Every reply in the member's language uses that language's digits (item 9): no "١٧ ديسمبر" next to "45". */
 export async function handleMessage(
+  sb: SupabaseClient, ctx: Ctx, messageId: string, text: string, choice?: { pendingId: string; value: string },
+): Promise<BrainOutput> {
+  const out = await reply(sb, ctx, messageId, text, choice);
+  return { ...out, content: localDigits(out.content, ctx.uiLang) };
+}
+
+async function reply(
   sb: SupabaseClient, ctx: Ctx, messageId: string, text: string, choice?: { pendingId: string; value: string },
 ): Promise<BrainOutput> {
   const lang = replyLang(text, ctx.uiLang);

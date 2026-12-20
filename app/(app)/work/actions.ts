@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { supabaseServer } from "@/lib/supabase/server";
+import { fieldError, fieldQuery, parseDayInput, type FieldError } from "@/lib/forms";
 
 // Authorization and state rules are enforced in the database functions; these only validate input.
 const KNOWN = [
@@ -13,11 +14,17 @@ export type WorkError = (typeof KNOWN)[number] | "failed";
 const errorCode = (message: string): WorkError => KNOWN.find((k) => message.includes(k)) ?? "failed";
 
 const opt = (max: number) => z.string().trim().max(max).transform((v) => v || null);
-const day = z.string().trim().transform((v) => v || null).pipe(z.iso.date().nullable());
-const back = (path: string, result: { ok?: string; error?: string }): never => {
+// A date from the picker or typed by hand (١٧/١٢/٢٠٢٦, 17-12-2026, 2026-12-17).
+const day = z.string().transform((v, ctx) => {
+  const d = parseDayInput(v);
+  if (d === "bad") { ctx.addIssue({ code: "custom", message: "date" }); return z.NEVER; }
+  return d;
+});
+const DATE_FIELDS = ["due", "followDue", "nextDate"];
+const back = (path: string, result: { ok?: string; error?: string; field?: FieldError; extra?: string }): never => {
   revalidatePath("/work");
   revalidatePath("/dashboard");
-  const q = result.error ? `error=${result.error}` : `ok=${result.ok}`;
+  const q = (result.field ? fieldQuery(result.field) : result.error ? `error=${result.error}` : `ok=${result.ok}`) + (result.extra ?? "");
   redirect(`${path}${path.includes("?") ? "&" : "?"}${q}`);
 };
 const field = (f: FormData, k: string) => (f.get(k) as string | null) ?? "";
@@ -32,7 +39,7 @@ const taskSchema = z.object({
 
 export async function createTask(f: FormData) {
   const p = taskSchema.safeParse({ key: field(f, "key"), title: field(f, "title"), due: field(f, "due"), assignee: field(f, "assignee") });
-  if (!p.success) back("/work", { error: "invalid" });
+  if (!p.success) back(backTo(f), { field: fieldError(p.error.issues, DATE_FIELDS) });
   const { key, title, due, assignee } = p.data!;
   const sb = await supabaseServer();
   const { data, error } = await sb.rpc("create_task", {
@@ -43,7 +50,7 @@ export async function createTask(f: FormData) {
 
 const actionSchema = z.object({
   id: z.uuid(), version: z.coerce.number().int().positive(),
-  action: z.enum(["acknowledge", "start", "complete", "cancel", "reschedule"]),
+  action: z.enum(["acknowledge", "start", "complete", "cancel", "reschedule", "reopen"]),
   note: opt(1000), due: day,
 });
 
@@ -51,11 +58,15 @@ export async function taskAction(f: FormData) {
   const p = actionSchema.safeParse({
     id: field(f, "id"), version: field(f, "version"), action: field(f, "action"), note: field(f, "note"), due: field(f, "due"),
   });
-  if (!p.success) back(backTo(f), { error: "invalid" });
+  if (!p.success) back(backTo(f), { field: fieldError(p.error.issues, DATE_FIELDS) });
   const { id, version, action, note, due } = p.data!;
+  if (action === "reschedule" && !due) back(backTo(f), { field: { field: "due", problem: "required" } });
   const sb = await supabaseServer();
-  const { error } = await sb.rpc("task_action", { p_id: id, p_version: version, p_action: action, p_note: note, p_due_on: due });
-  back(backTo(f), error ? { error: errorCode(error.message) } : { ok: "updated" });
+  const { data, error } = await sb.rpc("task_action", { p_id: id, p_version: version, p_action: action, p_note: note, p_due_on: due });
+  if (error) back(backTo(f), { error: errorCode(error.message) });
+  // Completed: the page offers Undo for 5 seconds (item 13), with the version the undo must match.
+  if (action === "complete") back(backTo(f), { ok: "done", extra: `&undo=${id}&uv=${Number(data?.version ?? version + 1)}` });
+  back(backTo(f), { ok: action === "reopen" ? "reopened" : "updated" });
 }
 
 // ───────────── opportunities ─────────────
@@ -76,9 +87,9 @@ export async function createOpportunity(f: FormData) {
   const p = oppSchema.safeParse(Object.fromEntries(
     ["key", "account", "newAccount", "product", "description", "quantity", "value", "currency", "followUp", "followDue"]
       .map((k) => [k, field(f, k)])));
-  if (!p.success) back("/work?tab=opps", { error: "invalid" });
+  if (!p.success) back("/work?tab=opps", { field: fieldError(p.error.issues, DATE_FIELDS) });
   const v = p.data!;
-  if (v.value != null && !v.currency) back("/work?tab=opps", { error: "invalid" });
+  if (v.value != null && !v.currency) back("/work?tab=opps", { field: { field: "currency", problem: "required" } });
   const sb = await supabaseServer();
   let accountId = v.account || null;
   if (!accountId && v.newAccount) {
@@ -86,7 +97,7 @@ export async function createOpportunity(f: FormData) {
     if (error || !data) back("/work?tab=opps", { error: errorCode(error?.message ?? "") });
     accountId = data.id;
   }
-  if (!accountId) back("/work?tab=opps", { error: "invalid" });
+  if (!accountId) back("/work?tab=opps", { field: { field: "account", problem: "required" } });
   const { data, error } = await sb.rpc("create_opportunity", {
     p_source_message_id: null, p_key: v.key, p_account_id: accountId, p_product_id: v.product || null,
     p_description: v.description, p_quantity: v.quantity, p_value: v.value, p_currency: v.value == null ? null : v.currency,
@@ -104,9 +115,9 @@ export async function updateOpportunity(f: FormData) {
   const p = editSchema.safeParse(Object.fromEntries(
     ["id", "version", "description", "quantity", "value", "currency", "nextAction", "nextDate", "noNextReason"]
       .map((k) => [k, field(f, k)])));
-  if (!p.success) back(backTo(f), { error: "invalid" });
+  if (!p.success) back(backTo(f), { field: fieldError(p.error.issues, DATE_FIELDS) });
   const v = p.data!;
-  if (v.value != null && !v.currency) back(backTo(f), { error: "invalid" });
+  if (v.value != null && !v.currency) back(backTo(f), { field: { field: "currency", problem: "required" } });
   const sb = await supabaseServer();
   const { error } = await sb.rpc("update_opportunity", {
     p_id: v.id, p_version: v.version, p_source_message_id: null,
@@ -129,7 +140,7 @@ export async function moveStage(f: FormData) {
     id: field(f, "id"), version: field(f, "version"), stage: field(f, "stage"), reason: field(f, "reason"), outcome: field(f, "outcome"),
     nextAction: field(f, "nextAction"), nextDate: field(f, "nextDate"),
   });
-  if (!p.success) back(backTo(f), { error: "invalid" });
+  if (!p.success) back(backTo(f), { field: fieldError(p.error.issues, DATE_FIELDS) });
   const v = p.data!;
   const sb = await supabaseServer();
   let version = v.version;

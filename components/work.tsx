@@ -2,8 +2,11 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { IconCheck } from "@/components/icons";
 import { cairoToday } from "@/lib/domain/dates";
 import { stageMoves, taskActions, type Stage, type TaskStatus } from "@/lib/domain/work";
-import type { Dict } from "@/lib/i18n";
+import { formMsgs, type Dict } from "@/lib/i18n";
 import { moveStage, taskAction, updateOpportunity } from "@/app/(app)/work/actions";
+import { fmtDate, fmtMoney as money } from "@/lib/format";
+import { AppForm } from "@/components/app-form";
+import { UndoToast } from "@/components/undo-toast";
 
 export type TaskRow = {
   id: string; title: string; due_on: string | null; status: TaskStatus; version: number;
@@ -28,9 +31,9 @@ export function canManage(v: Viewer, person: string, people: People): boolean {
   return v.role === "manager" && !!v.department && people.get(person)?.department === v.department;
 }
 
-export const fmtDay = (iso: string, d: Dict) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString(d.dateLocale, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-export const fmtMoney = (v: number, c: string, d: Dict) => `${Number(v).toLocaleString(d.dateLocale, { maximumFractionDigits: 2 })} ${c}`;
+/** Dates and money through the one shared formatter: one digit system per language (item 9). */
+export const fmtDay = (iso: string, d: Dict) => fmtDate(iso, d.lang, { weekday: true });
+export const fmtMoney = (v: number, c: string, d: Dict) => money(v, c, d.lang);
 
 /** First letter of a name, skipping "مستشفى"/"hospital" and the Arabic article, so «مستشفى الحياة» shows «ح». */
 export function initial(name: string) {
@@ -62,7 +65,7 @@ export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: D
           </button>
         </form>
       ) : <span className="lead" aria-hidden>•</span>}
-      <span className="title">{t.title}</span>
+      <span className="title" dir="auto">{t.title}</span>
       <span className="meta">
         <span className={`badge ${due}`}>{t.due_on ? fmtDay(t.due_on, d) : d.w.noDue}</span>
         {t.status !== "open" && <span className={`badge ${t.status === "pending_ack" ? "attention" : "nile"}`}>{d.w.taskStatus[t.status]}</span>}
@@ -88,21 +91,40 @@ export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: D
                 </form>
               )}
               {canReschedule && (
-                <form action={taskAction} className="inline-form">
+                <AppForm action={taskAction} className="inline-form" msgs={formMsgs(d)} testId="reschedule-form">
                   {hidden}
-                  <input className="input" type="date" name="due" defaultValue={t.due_on ?? ""} aria-label={d.w.due} />
+                  <input className="input" type="date" dir="ltr" name="due" required defaultValue={t.due_on ?? ""} aria-label={d.w.due} />
                   <button className="btn ghost small" name="action" value="reschedule">{d.w.taskActions.reschedule}</button>
-                </form>
+                </AppForm>
               )}
               {actions.includes("cancel") && (
                 <form action={taskAction}>
                   {hidden}
-                  <ConfirmButton label={d.w.taskActions.cancel} confirmText={d.w.confirmCancel} name="action" value="cancel" />
+                  <ConfirmButton label={d.w.taskActions.cancel} confirmText={d.w.confirmCancel} name="action" value="cancel" cancelLabel={d.ui.confirmNo} />
                 </form>
               )}
             </div>
           </details>
         )}
+      </div>
+    </li>
+  );
+}
+
+/** A task finished in the last 7 days, in the «خلصت» section (item 13): shown struck through, can be reopened. */
+export function DoneItem({ t, d, back = "/work" }: { t: TaskRow; d: Dict; back?: string }) {
+  return (
+    <li className="item done" data-testid="done-task">
+      <span className="lead" aria-hidden><IconCheck /></span>
+      <span className="title" dir="auto">{t.title}</span>
+      <span className="meta">{t.due_on && <span className="badge">{fmtDay(t.due_on, d)}</span>}</span>
+      <div className="row-actions">
+        <form action={taskAction}>
+          <input type="hidden" name="id" value={t.id} />
+          <input type="hidden" name="version" value={t.version} />
+          <input type="hidden" name="back" value={back} />
+          <button className="btn ghost small" name="action" value="reopen">{d.w.reopen}</button>
+        </form>
       </div>
     </li>
   );
@@ -125,7 +147,7 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
       <span className="lead" aria-hidden>{initial(name)}</span>
       <span className="title">{name} <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span></span>
       <span className="meta">
-        <span style={{ color: "var(--ink)" }}>{o.description}</span>
+        <span style={{ color: "var(--ink)" }} dir="auto">{o.description}</span>
         {o.quantity != null && <span>{d.w.quantity} {o.quantity}</span>}
         <span>{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
         {o.owner_id !== v.userId && <span>{people.get(o.owner_id)?.name ?? "—"}</span>}
@@ -141,7 +163,7 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
           <details className="more">
             <summary>{d.ui.more}</summary>
             <div className="more-body">
-              <form action={moveStage} className="stack">
+              <AppForm action={moveStage} className="stack" msgs={formMsgs(d)}>
                 {hidden}
                 <label>{d.w.moveTo}
                   <select className="input" name="stage" defaultValue="" required>
@@ -150,13 +172,13 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
                   </select>
                 </label>
                 <label>{d.w.nextActionForMove}<input className="input" name="nextAction" maxLength={300} defaultValue={o.next_action ?? ""} dir="auto" /></label>
-                <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" defaultValue={o.next_action_date ?? ""} /></label>
+                <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" dir="ltr" defaultValue={o.next_action_date ?? ""} /></label>
                 <label>{d.w.outcome}<input className="input" name="outcome" maxLength={500} dir="auto" /></label>
                 <label>{d.w.reason}<input className="input" name="reason" maxLength={500} dir="auto" /></label>
                 <div><ConfirmButton className="btn small" label={d.w.move} confirmText={d.w.confirmClose}
-                  onlyIf={{ field: "stage", values: ["won", "lost"] }} /></div>
-              </form>
-              <form action={updateOpportunity} className="form-grid">
+                  onlyIf={{ field: "stage", values: ["won", "lost"] }} cancelLabel={d.ui.confirmNo} /></div>
+              </AppForm>
+              <AppForm action={updateOpportunity} className="form-grid" msgs={formMsgs(d)}>
                 {hidden}
                 <label>{d.w.description}<input className="input" name="description" required maxLength={1000} defaultValue={o.description} dir="auto" /></label>
                 <label>{d.w.quantity}<input className="input" name="quantity" type="number" min={1} defaultValue={o.quantity ?? ""} /></label>
@@ -167,10 +189,10 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
                   </select>
                 </label>
                 <label>{d.w.nextAction}<input className="input" name="nextAction" maxLength={300} defaultValue={o.next_action ?? ""} dir="auto" /></label>
-                <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" defaultValue={o.next_action_date ?? ""} /></label>
+                <label>{d.w.nextDate}<input className="input" name="nextDate" type="date" dir="ltr" defaultValue={o.next_action_date ?? ""} /></label>
                 <label>{d.w.noNextReason}<input className="input" name="noNextReason" maxLength={300} defaultValue={o.no_next_reason ?? ""} dir="auto" /></label>
                 <div><button className="btn ghost small">{d.w.save}</button></div>
-              </form>
+              </AppForm>
             </div>
           </details>
         )}
@@ -179,10 +201,22 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
   );
 }
 
-export function Flash({ d, sp }: { d: Dict; sp: Record<string, string | string[] | undefined> }) {
+/** "«الميعاد»: التاريخ مش مفهوم…" — the field by its on-screen name, then what is wrong with it. */
+export function fieldMessage(d: Dict, field: unknown, problem: unknown): string {
+  const f = typeof field === "string" ? field : "form";
+  const p = typeof problem === "string" ? problem : "invalid";
+  return d.w.fieldError.replace("{field}", d.w.fieldNames[f] ?? d.w.fieldNames.form).replace("{problem}", d.w.problems[p] ?? d.w.problems.invalid);
+}
+
+export function Flash({ d, sp, back = "/work" }: { d: Dict; sp: Record<string, string | string[] | undefined>; back?: string }) {
   const ok = typeof sp.ok === "string" ? sp.ok : undefined;
   const err = typeof sp.error === "string" ? sp.error : undefined;
+  if (err === "field") return <p className="flash error" role="alert" data-testid="field-error">{fieldMessage(d, sp.field, sp.problem)}</p>;
   if (err) return <p className="flash error" role="alert">{d.w.errors[err as keyof Dict["w"]["errors"]] ?? d.w.errors.failed}</p>;
-  if (ok === "created" || ok === "duplicate" || ok === "updated") return <p className="flash" role="status">{d.w[ok]}</p>;
+  const undo = typeof sp.undo === "string" ? sp.undo : undefined;
+  if (ok === "done" && undo && /^[0-9a-f-]{36}$/.test(undo)) {
+    return <UndoToast message={d.w.doneToast} undoLabel={d.w.undo} id={undo} version={Number(sp.uv) || 0} back={back} action={taskAction} />;
+  }
+  if (ok === "created" || ok === "duplicate" || ok === "updated" || ok === "reopened") return <p className="flash" role="status">{d.w[ok]}</p>;
   return null;
 }

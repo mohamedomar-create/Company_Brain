@@ -2,6 +2,7 @@
  * Cairo calendar dates (YYYY-MM-DD strings) and Egyptian Arabic / English date phrases.
  * Pure functions: "today" is always passed in, so tests are deterministic.
  */
+import { fmtDate } from "@/lib/format";
 
 export const CAIRO_TZ = "Africa/Cairo";
 
@@ -21,9 +22,7 @@ const weekdayOf = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay(); // 
 
 /** Absolute date for confirmations, e.g. "الخميس ٢٤ ديسمبر ٢٠٢٦" / "Thu, 24 Dec 2026". */
 export function formatDay(iso: string, lang: "ar" | "en"): string {
-  return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", {
-    timeZone: "UTC", weekday: lang === "ar" ? "long" : "short", day: "numeric", month: "long", year: "numeric",
-  }).format(new Date(`${iso}T12:00:00Z`));
+  return fmtDate(iso, lang, { weekday: true, year: true });
 }
 
 /** Arabic/Persian digits → ASCII, alef/ya/ta-marbuta variants unified (for matching only). */

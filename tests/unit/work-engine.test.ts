@@ -133,6 +133,25 @@ describe("tasks from chat", () => {
     expect(w.calls.find((c) => c.fn === "create_task")!.args).toMatchObject({ p_source_message_id: "m1", p_due_on: "2026-12-23", p_title: "أكلم المورد" });
   });
 
+  it("never saves a past date silently: asks «تحطه النهارده؟» (item 14)", async () => {
+    const w = world();
+    const q = await handleMessage(w.sb, ctx, "m1", "مهمة: أبعت التقرير يوم 10/12/2026");
+    expect(q.content).toContain("الميعاد ده فات");
+    expect(w.fn()).not.toContain("create_task");
+    const card = q.meta.cards![0] as { pending_id: string; options: { value: string }[] };
+    expect(card.options.map((o) => o.value)).toEqual(["date:2026-12-16", "date:2026-12-10"]);
+    await handleMessage(w.sb, ctx, "m2", "حطها النهارده", { pendingId: card.pending_id, value: "date:2026-12-16" });
+    expect(w.calls.find((c) => c.fn === "create_task")!.args).toMatchObject({ p_due_on: "2026-12-16" });
+  });
+
+  it("keeps the past date when the member chooses to", async () => {
+    const w = world();
+    const q = await handleMessage(w.sb, ctx, "m1", "مهمة: أبعت التقرير يوم 10/12/2026");
+    const card = q.meta.cards![0] as { pending_id: string };
+    await handleMessage(w.sb, ctx, "m2", "سيبها", { pendingId: card.pending_id, value: "date:2026-12-10" });
+    expect(w.calls.find((c) => c.fn === "create_task")!.args).toMatchObject({ p_due_on: "2026-12-10" });
+  });
+
   it("an unrelated message during a date question is handled normally", async () => {
     const w = world();
     await handleMessage(w.sb, ctx, "m1", "مهمة: أكلم المورد يوم الأربع");
@@ -150,13 +169,33 @@ describe("lists and corrections", () => {
       { id: "t3", title: "c", due_on: null, status: "pending_ack", assignee_id: "u" },
       { id: "t4", title: "d", due_on: "2026-12-18", status: "open", assignee_id: "u" },
     ] });
-    const out = await handleMessage(w.sb, ctx, "m1", "مهامي النهارده");
-    expect(out.content).toContain("عندك 4 مهمة");
-    expect(out.content).toContain("الجاية: 1");
-    expect(out.content).toContain("النهارده: 1");
-    expect(out.content).toContain("متأخرة: 1");
-    expect(out.content).toContain("مستنية تأكيدك: 1");
+    const out = await handleMessage(w.sb, ctx, "m1", "مهامي");
+    expect(out.content).toContain("عندك ٤ مهمة");
+    expect(out.content).toContain("الجاية: ١");
+    expect(out.content).toContain("النهارده: ١");
+    expect(out.content).toContain("متأخرة: ١");
+    expect(out.content).toContain("مستنية تأكيدك: ١");
     expect(w.queries.find((q) => q.table === "tasks")!.ops).toContainEqual(["eq", ["assignee_id", "u"]]);
+  });
+
+  it("«مهامي النهارده» shows today's tasks, not every open task (item 19)", async () => {
+    const w = world([], { tasks: [
+      { id: "t1", title: "a", due_on: "2026-12-15", status: "open", assignee_id: "u" },
+      { id: "t2", title: "b", due_on: "2026-12-16", status: "open", assignee_id: "u" },
+      { id: "t4", title: "d", due_on: "2026-12-18", status: "open", assignee_id: "u" },
+      { id: "t5", title: "e", due_on: null, status: "open", assignee_id: "u" },
+    ] });
+    const out = await handleMessage(w.sb, ctx, "m1", "مهامي النهارده");
+    expect(out.content).toBe("عندك ١ مهمة النهارده. وفيه ١ متأخرة من قبل كده.");
+    expect(out.meta.cards?.map((c) => (c as { id: string }).id)).toEqual(["t2", "t1"]);
+  });
+
+  it("the «فرصي المفتوحة» shortcut lists my open opportunities (item 18)", async () => {
+    const w = world([], { opportunities: [{ id: "o1", description: "١٠ أجهزة BiPAP", quantity: 10, value: null, currency: null,
+      stage: "qualified", next_action_date: null, account: { name: "مستشفى النيل" } }] });
+    const out = await handleMessage(w.sb, ctx, "m1", "فرصي المفتوحة");
+    expect(out.content).not.toMatch(/بيتجهز/);
+    expect(out.meta.cards).toEqual([expect.objectContaining({ type: "opportunity", id: "o1", title: "مستشفى النيل" })]);
   });
 
   it("groups overdue tasks by person (rows already limited by RLS)", async () => {
@@ -167,8 +206,8 @@ describe("lists and corrections", () => {
       memberships: [{ user_id: "u1", display_name: "سارة" }, { user_id: "u2", display_name: "علي" }],
     });
     const out = await handleMessage(w.sb, ctx, "m1", "مين عنده مهام متأخرة؟");
-    expect(out.content).toContain("سارة: 2");
-    expect(out.content).toContain("علي: 1");
+    expect(out.content).toContain("سارة: ٢");
+    expect(out.content).toContain("علي: ١");
   });
 
   it("corrects the quantity of the opportunity shown in the last reply", async () => {
@@ -180,7 +219,7 @@ describe("lists and corrections", () => {
     expect(w.calls.find((c) => c.fn === "update_opportunity")!.args).toEqual({
       p_id: "opp-1", p_version: 2, p_patch: { quantity: 6 }, p_source_message_id: "m5",
     });
-    expect(out.content).toContain("من 10 لـ 6");
+    expect(out.content).toContain("من ١٠ لـ ٦");
   });
 
   it("asks which opportunity when several match, and says so when none does", async () => {
@@ -310,13 +349,13 @@ describe("«مش X، Y» corrections go to the item the user touched last", () =
     expect(w.fn()).not.toContain("correct_knowledge");
     const done = await handleMessage(w.sb, ctx, "m10", "2");
     expect(w.calls.find((c) => c.fn === "update_opportunity")!.args).toMatchObject({ p_patch: { quantity: 30 } });
-    expect(done.content).toContain("30");
+    expect(done.content).toContain("٣٠");
   });
 
   it("says plainly when nothing it knows has that number", async () => {
     const w = world([], { messages: [], knowledge_items: [], opportunities: [] });
     const out = await handleMessage(w.sb, ctx, "m11", "مش 45 يوم، هي 30");
     expect(out.content).toContain("مالقيتش");
-    expect(out.content).toContain("45");
+    expect(out.content).toContain("٤٥");
   });
 });

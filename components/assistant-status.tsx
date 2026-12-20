@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Health } from "@/lib/ai/health";
 import type { Dict } from "@/lib/i18n";
+import { fmtDate, fmtNumber, localDigits, type Lang } from "@/lib/format";
 
 /** Plain-words reason for an assistant failure code. */
 export function reasonText(d: Dict, code: string | null): string {
@@ -11,8 +12,9 @@ export function reasonText(d: Dict, code: string | null): string {
 
 /** Settings panel: is it working, why not, what is missing, how often it failed. */
 export function AssistantStatus({ d, h, lang }: { d: Dict; h: Health; lang: string }) {
-  const when = (iso: string) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB",
-    { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Cairo" });
+  const L: Lang = lang === "en" ? "en" : "ar";
+  const when = (iso: string) => localDigits(`${fmtDate(iso, L)} ${new Intl.DateTimeFormat("en-GB",
+    { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Cairo" }).format(new Date(iso))}`, L);
   return (
     <section className="panel" id="assistant" data-testid="assistant-status">
       <h2>{d.aiStatusTitle}: <span className={`badge ${h.down ? "overdue" : "done"}`}>{h.down ? d.aiDown : d.aiUp}</span></h2>
@@ -22,12 +24,12 @@ export function AssistantStatus({ d, h, lang }: { d: Dict; h: Health; lang: stri
       )}
       {h.total7d === 0 ? <p className="muted">{d.aiNoFailures}</p> : (
         <>
-          <p><b>{d.aiFailures7d}: {h.total7d.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}</b>
+          <p><b>{d.aiFailures7d}: {fmtNumber(h.total7d, L)}</b>
             {h.lastFailureAt && <span className="muted"> · {d.aiLastFailure}: {when(h.lastFailureAt)}</span>}</p>
           <ul className="rows">
             {Object.entries(h.byReason).sort((a, b) => b[1] - a[1]).map(([code, n]) => (
               <li key={code}><span className="grow">{reasonText(d, code)}</span>
-                <b>{n.toLocaleString(lang === "ar" ? "ar-EG" : "en-US")}</b></li>
+                <b>{fmtNumber(n, L)}</b></li>
             ))}
           </ul>
         </>

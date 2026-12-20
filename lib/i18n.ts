@@ -7,6 +7,7 @@ export function parseLang(v: string | undefined | null): Lang {
 
 const ar = {
   appName: "Company Brain",
+  lang: "ar" as Lang,
   dateLocale: "ar-EG",
   navChat: "المحادثة",
   navAdmin: "الإعدادات",
@@ -23,6 +24,7 @@ const ar = {
   ],
   ui: {
     more: "المزيد",
+    confirmNo: "لأ، رجوع",
     tabTasks: "المهام",
     tabOpps: "الفرص",
     newTask: "مهمة جديدة",
@@ -146,8 +148,32 @@ const ar = {
     create: "إضافة",
     created: "اتسجلت.",
     duplicate: "اتسجلت قبل كده.",
+    possibleDups: "غالبًا نفس الاسم مكتوب بطريقتين",
+    dupHint: "لو هما نفس العميل أو المنتج، ادمجهم: الفرص هتتنقل للاسم الأول، والاسم التاني هيفضل اسم بديل.",
+    merge: "دمج",
+    mergeConfirm: "ندمج «{drop}» في «{keep}»؟ الفرص هتتنقل، و«{drop}» هيفضل اسم بديل.",
+    merged: "اتدمجوا.",
     updated: "اتحدثت.",
+    reopened: "رجعت المهمة للمفتوحة.",
+    doneToast: "خلصت المهمة.",
+    undo: "تراجع",
+    doneSection: "خلصت",
+    reopen: "رجعها",
     owner: "المسؤول",
+    fieldError: "«{field}»: {problem}",
+    pastDate: "الميعاد ده فات — تحطه النهارده؟", useToday: "حطه النهارده", keepDate: "سيبه زي ما هو",
+    fieldNames: {
+      title: "المهمة", due: "الميعاد", followDue: "ميعاد المتابعة", nextDate: "ميعاد الخطوة الجاية", description: "الاحتياج",
+      quantity: "الكمية", value: "القيمة", currency: "العملة", account: "العميل", newAccount: "العميل الجديد",
+      nextAction: "الخطوة الجاية", noNextReason: "سبب عدم وجود خطوة", reason: "السبب", outcome: "النتيجة", stage: "المرحلة",
+      note: "الملاحظة", assignee: "المسؤول", product: "المنتج", followUp: "مهمة المتابعة", form: "النموذج",
+      email: "الإيميل", displayName: "الاسم", name: "الاسم", content: "النص",
+    } as Record<string, string>,
+    problems: {
+      required: "لازم تكتبه.", date: "التاريخ مش مفهوم. اختاره من التقويم أو اكتبه كده: ١٧/١٢/٢٠٢٦.",
+      number: "لازم يكون رقم صحيح.", too_long: "أطول من المسموح.", invalid: "القيمة دي مش مقبولة.", email: "اكتب إيميل صحيح، زي name@company.com.",
+      choose: "اختار واحد من القايمة.",
+    } as Record<string, string>,
     errors: {
       forbidden: "مش مسموح لك تعمل ده.", stale_version: "حد عدلها قبلك — الصفحة اتحدثت، جرب تاني.",
       invalid: "البيانات مش صحيحة.", not_found: "مش موجودة أو مش متاحة ليك.", not_editable: "الفرصة اتقفلت.",
@@ -225,6 +251,7 @@ const ar = {
   loginVerify: "دخول",
   loginChangeEmail: "تغيير الإيميل",
   loginNotInvited: "الإيميل ده مش متسجل. اطلب دعوة من الإدارة.",
+  loginBadEmail: "اكتب إيميل صحيح، زي name@company.com.",
   loginBadCode: "الكود غلط أو انتهى. جرب تاني.",
   loginGenericError: "حصلت مشكلة. جرب تاني بعد شوية.",
   notMember: "حسابك مش مفعّل في أي مساحة عمل. كلم الإدارة.",
@@ -295,6 +322,8 @@ const ar = {
   failures: "فشل",
   inviteHint: "العضو يفتح التطبيق ويدخل بنفس الإيميل — هيوصله كود.",
   saved: "اتحفظ",
+  inviteExists: "الإيميل ده عضو أو متدعي قبل كده.",
+  inviteInvalid: "راجع الإيميل والاسم.",
   errorGeneric: "حصلت مشكلة.",
 };
 
@@ -302,6 +331,7 @@ type Dict = typeof ar;
 
 const en: Dict = {
   appName: "Company Brain",
+  lang: "en" as Lang,
   dateLocale: "en-GB",
   navChat: "Chat",
   navAdmin: "Settings",
@@ -318,6 +348,7 @@ const en: Dict = {
   ],
   ui: {
     more: "More",
+    confirmNo: "No, go back",
     tabTasks: "Tasks",
     tabOpps: "Opportunities",
     newTask: "New task",
@@ -441,8 +472,32 @@ const en: Dict = {
     create: "Add",
     created: "Recorded.",
     duplicate: "Already recorded.",
+    possibleDups: "Probably the same name spelled two ways",
+    dupHint: "If they are the same customer or product, merge them: opportunities move to the first name and the second stays as an alias.",
+    merge: "Merge",
+    mergeConfirm: "Merge “{drop}” into “{keep}”? Opportunities move over and “{drop}” stays as an alias.",
+    merged: "Merged.",
     updated: "Updated.",
+    reopened: "Task is open again.",
+    doneToast: "Task completed.",
+    undo: "Undo",
+    doneSection: "Done",
+    reopen: "Reopen",
     owner: "Owner",
+    fieldError: "“{field}”: {problem}",
+    pastDate: "That date has passed — set it for today?", useToday: "Set for today", keepDate: "Keep that date",
+    fieldNames: {
+      title: "Task", due: "Due date", followDue: "Follow-up date", nextDate: "Next-action date", description: "Need",
+      quantity: "Quantity", value: "Value", currency: "Currency", account: "Customer", newAccount: "New customer",
+      nextAction: "Next action", noNextReason: "Reason for no next action", reason: "Reason", outcome: "Outcome", stage: "Stage",
+      note: "Note", assignee: "Assignee", product: "Product", followUp: "Follow-up task", form: "Form",
+      email: "Email", displayName: "Name", name: "Name", content: "Text",
+    } as Record<string, string>,
+    problems: {
+      required: "fill this in.", date: "that date isn't clear. Pick it from the calendar or type it like 17/12/2026.",
+      number: "must be a whole number.", too_long: "is too long.", invalid: "that value isn't accepted.", email: "enter a valid email, like name@company.com.",
+      choose: "pick one from the list.",
+    } as Record<string, string>,
     errors: {
       forbidden: "You're not allowed to do that.", stale_version: "Someone changed it first — the page is refreshed, try again.",
       invalid: "That data isn't valid.", not_found: "Not found, or not available to you.", not_editable: "The opportunity is closed.",
@@ -520,6 +575,7 @@ const en: Dict = {
   loginVerify: "Log in",
   loginChangeEmail: "Change email",
   loginNotInvited: "This email is not invited. Ask an admin for an invitation.",
+  loginBadEmail: "Enter a valid email, like name@company.com.",
   loginBadCode: "Wrong or expired code. Try again.",
   loginGenericError: "Something went wrong. Try again shortly.",
   notMember: "Your account is not active in any workspace. Contact an admin.",
@@ -590,9 +646,16 @@ const en: Dict = {
   failures: "Failures",
   inviteHint: "The member opens the app and logs in with this email — they'll receive a code.",
   saved: "Saved",
+  inviteExists: "This email is already a member or has an open invitation.",
+  inviteInvalid: "Check the email and the name.",
   errorGeneric: "Something went wrong.",
 };
 
 export const dictionaries: Record<Lang, Dict> = { ar, en };
 export const t = (lang: Lang) => dictionaries[lang];
 export type { Dict };
+
+/** The words a form shows for its own field checks (components/app-form.tsx): plain data, safe for the browser. */
+export const pastCheck = (d: Dict, field: string, today: string) =>
+  ({ field, today, text: d.w.pastDate, useToday: d.w.useToday, keep: d.w.keepDate });
+export const formMsgs = (d: Dict) => ({ fieldError: d.w.fieldError, fieldNames: d.w.fieldNames, problems: d.w.problems });

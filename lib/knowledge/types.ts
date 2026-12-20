@@ -10,6 +10,9 @@ export type KnowledgeHit = {
   updated_at: string;
   corrected: boolean;
   author_name: string | null;
+  /** How many of the question's words this item contains (from search_knowledge). */
+  hits?: number;
+  terms?: number;
 };
 
 /** What the chat stores and shows for a source: a reference, never the full content. */

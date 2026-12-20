@@ -102,7 +102,7 @@ describe("briefing", () => {
     const f = facts({ today, tasks: [task({ due_on: "2026-12-01" })], opps: [opp({})], notes: [] });
     const segs = briefing("ar", f, ["EGP 1,000"], ["منى"], true);
     const text = segs.map((s) => s.text).join("");
-    expect(text).toContain("1 مهمة متأخرة");
+    expect(text).toContain("١ مهمة متأخرة");
     expect(text).not.toContain("0 ");
     expect(segs.find((s) => s.href === "#decide")?.hot).toBe(true);
     expect(segs.some((s) => s.href === "#pipeline")).toBe(true);

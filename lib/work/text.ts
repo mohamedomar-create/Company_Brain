@@ -1,3 +1,4 @@
+import { fmtNumber } from "@/lib/format";
 import type { Money, Stage } from "@/lib/domain/work";
 import { normalizeForMatch } from "@/lib/domain/dates";
 import { dictionaries, type Lang } from "@/lib/i18n";
@@ -8,7 +9,7 @@ const what = (acc: string, desc: string) =>
 
 export const stageLabel = (stage: string, lang: Lang) => dictionaries[lang].w.stage[stage as Stage] ?? stage;
 
-const num = (n: number, lang: Lang) => n.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 2 });
+const num = (n: number, lang: Lang) => fmtNumber(n, lang);
 export const money = (m: Money | { value: number | null; currency: string | null } | null, lang: Lang) =>
   m?.value == null || !m.currency ? null : `${num(m.value, lang)} ${m.currency}`;
 
@@ -40,6 +41,9 @@ export const W = {
       `${dup ? "الفرصة دي متسجلة قبل كده" : "تمام، سجلت فرصة"} — ${what(acc, desc)}` +
       (qty ? ` (الكمية ${num(qty, "ar")})` : "") + (money(m, "ar") ? ` بقيمة ${money(m, "ar")}` : "") + ".",
     followUpSaved: (t: string, day: string | null) => `ومهمة متابعة: «${t}»${day ? ` يوم ${day}` : ""}.`,
+    pastDate: "الميعاد ده فات — تحطه النهارده؟",
+    useToday: "حطها النهارده",
+    keepDate: (day: string) => `سيبها ${day}`,
     taskSaved: (t: string, day: string | null, dup: boolean) =>
       `${dup ? "المهمة دي متسجلة قبل كده" : "تمام، سجلت مهمة"}: «${t}»${day ? ` — ميعادها ${day}` : " — من غير ميعاد"}.`,
     accountCreated: (n: string) => `ضفت «${n}» كعميل جديد.`,
@@ -51,6 +55,9 @@ export const W = {
     tasksSummary: (c: { total: number; overdue: number; dueToday: number; upcoming: number; unscheduled: number; pending: number }) =>
       [`عندك ${c.total} مهمة مفتوحة:`, `• النهارده: ${c.dueToday}`, `• متأخرة: ${c.overdue}`, `• الجاية: ${c.upcoming}`, `• من غير ميعاد: ${c.unscheduled}`]
         .concat(c.pending ? [`• مستنية تأكيدك: ${c.pending}`] : []).join("\n"),
+    todaySummary: (due: number, late: number) =>
+      (due ? `عندك ${num(due, "ar")} مهمة النهارده.` : "مفيش مهام ميعادها النهارده.") +
+      (late ? ` وفيه ${num(late, "ar")} متأخرة من قبل كده.` : ""),
     noOverdue: "مفيش مهام متأخرة.",
     overdueHeader: (n: number) => `فيه ${n} مهمة متأخرة:`,
     errors: {
@@ -90,6 +97,9 @@ export const W = {
       `${dup ? "That opportunity was already recorded" : "Done — opportunity recorded"} — ${what(acc, desc)}` +
       (qty ? ` (quantity ${qty})` : "") + (money(m, "en") ? `, value ${money(m, "en")}` : "") + ".",
     followUpSaved: (t: string, day: string | null) => `Follow-up task: “${t}”${day ? ` on ${day}` : ""}.`,
+    pastDate: "That date has passed — set it for today?",
+    useToday: "Set for today",
+    keepDate: (day: string) => `Keep ${day}`,
     taskSaved: (t: string, day: string | null, dup: boolean) =>
       `${dup ? "That task was already recorded" : "Done — task recorded"}: “${t}”${day ? ` — due ${day}` : " — no due date"}.`,
     accountCreated: (n: string) => `Added “${n}” as a new customer.`,
@@ -101,6 +111,9 @@ export const W = {
     tasksSummary: (c: { total: number; overdue: number; dueToday: number; upcoming: number; unscheduled: number; pending: number }) =>
       [`You have ${c.total} open task${c.total === 1 ? "" : "s"}:`, `• Due today: ${c.dueToday}`, `• Overdue: ${c.overdue}`, `• Upcoming: ${c.upcoming}`,
         `• No due date: ${c.unscheduled}`].concat(c.pending ? [`• Waiting for your acknowledgment: ${c.pending}`] : []).join("\n"),
+    todaySummary: (due: number, late: number) =>
+      (due ? `You have ${due} task${due === 1 ? "" : "s"} due today.` : "Nothing is due today.") +
+      (late ? ` ${late} more ${late === 1 ? "is" : "are"} overdue.` : ""),
     noOverdue: "No overdue tasks.",
     overdueHeader: (n: number) => `${n} overdue task${n === 1 ? "" : "s"}:`,
     errors: {

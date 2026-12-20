@@ -80,3 +80,16 @@ export async function saveDirectoryEntry(formData: FormData) {
   }
   redirect(`/admin?dir=${result}#directory`);
 }
+
+/** Merges two spellings of the same customer or product: opportunities move to the kept entry and the dropped
+ *  name becomes one of its aliases, so chat still recognises it. */
+export async function mergeDirectory(formData: FormData) {
+  const p = z.object({ kind: z.enum(["account", "product"]), keep: z.uuid(), drop: z.uuid() })
+    .safeParse({ kind: formData.get("kind"), keep: formData.get("keep"), drop: formData.get("drop") });
+  if (!p.success) redirect("/admin?dir=invalid#directory");
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("merge_directory", { p_kind: p.data!.kind, p_keep: p.data!.keep, p_drop: p.data!.drop });
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  redirect(`/admin?dir=${error ? "failed" : "merged"}#directory`);
+}

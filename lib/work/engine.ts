@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cairoToday, findDate, formatDay, withoutPhrase } from "@/lib/domain/dates";
-import { normalNumber, parseMoney, parseQuantity, splitFollowUp, type Money } from "@/lib/domain/work";
+import { normalNumber, parseMoney, parseQuantity, splitFollowUp, type Money, type WorkList } from "@/lib/domain/work";
 import { numbersIn } from "@/lib/knowledge/consistency";
 import type { Lang } from "@/lib/i18n";
 import { W } from "./text";
@@ -33,7 +33,8 @@ export type OppDraft = {
   due: string | null;           // resolved Cairo date
   dueOptions: string[] | null;  // ambiguous date choices
 };
-export type TaskDraft = { messageId: string; key: string; title: string; due: string | null; dueOptions: string[] | null };
+/** pastOk: the member already chose to keep a date that has passed (item 14). */
+export type TaskDraft = { messageId: string; key: string; title: string; due: string | null; dueOptions: string[] | null; pastOk?: boolean };
 
 export type Pending =
   | { op: "opportunity"; need: "account" | "account_name" | "date"; draft: OppDraft; options?: { value: string; label: string }[]; lang: Lang }
@@ -159,6 +160,15 @@ export async function finishTask(sb: SupabaseClient, d: TaskDraft, lang: Lang): 
   if (d.dueOptions) {
     const options = d.dueOptions.map((iso) => ({ value: `date:${iso}`, label: formatDay(iso, lang) }));
     return ask(sb, d.messageId, { op: "task", need: "date", draft: d, options, lang }, w.whichDate);
+  }
+  // A date that has already passed is never saved silently (item 14): today, or keep it?
+  const today = cairoToday();
+  if (d.due && d.due < today && !d.pastOk) {
+    const options = [
+      { value: `date:${today}`, label: w.useToday },
+      { value: `date:${d.due}`, label: w.keepDate(formatDay(d.due, lang)) },
+    ];
+    return ask(sb, d.messageId, { op: "task", need: "date", draft: { ...d, pastOk: true }, options, lang }, w.pastDate);
   }
   const { data, error } = await sb.rpc("create_task", {
     p_source_message_id: d.messageId, p_key: d.key, p_title: d.title, p_assignee_id: null, p_due_on: d.due, p_opportunity_id: null,
@@ -300,7 +310,7 @@ async function applyQuantity(sb: SupabaseClient, oppId: string, to: number, mess
 
 // ───────────────────────── lists (SQL + RLS, never the model) ─────────────────────────
 
-export async function listWork(sb: SupabaseClient, ctx: Ctx, list: "my_tasks" | "my_opportunities" | "overdue", lang: Lang): Promise<WorkOutput> {
+export async function listWork(sb: SupabaseClient, ctx: Ctx, list: WorkList, lang: Lang): Promise<WorkOutput> {
   const w = W[lang];
   const today = cairoToday();
   if (list === "my_opportunities") {
@@ -318,7 +328,7 @@ export async function listWork(sb: SupabaseClient, ctx: Ctx, list: "my_tasks" | 
 
   let q = sb.from("tasks").select("id, title, due_on, status, assignee_id")
     .in("status", ["pending_ack", "open", "in_progress"]).order("due_on", { ascending: true, nullsFirst: false }).limit(50);
-  if (list === "my_tasks") q = q.eq("assignee_id", ctx.userId);
+  if (list === "my_tasks" || list === "today") q = q.eq("assignee_id", ctx.userId);
   else q = q.lt("due_on", today);
   const { data, error } = await q;
   if (error) return failed(lang);
@@ -332,6 +342,15 @@ export async function listWork(sb: SupabaseClient, ctx: Ctx, list: "my_tasks" | 
     return {
       status: "done", content: [w.overdueHeader(tasks.length), ...byPerson].join("\n"),
       meta: { cards: tasks.slice(0, 10).map((t) => ({ type: "task", id: t.id, title: t.title, due_on: t.due_on, status: t.status })) },
+    };
+  }
+  const card = (t: (typeof tasks)[number]): WorkCard => ({ type: "task", id: t.id, title: t.title, due_on: t.due_on, status: t.status });
+  if (list === "today") {
+    const due = tasks.filter((t) => t.due_on === today);
+    const late = tasks.filter((t) => t.due_on && t.due_on < today);
+    return {
+      status: "done", content: w.todaySummary(due.length, late.length),
+      meta: { cards: [...due, ...late].slice(0, 10).map(card) },
     };
   }
   if (!tasks.length) return { status: "done", content: w.noTasks, meta: {} };

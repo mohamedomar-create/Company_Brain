@@ -61,6 +61,38 @@ describe("directory", () => {
   });
 });
 
+describe("spelling variants and merging (item 8)", () => {
+  it("treats ى/ي, أ/ا and ة/ه as the same letter when matching customers", async () => {
+    const amal = (await as<{ id: string }>(s.empA, "create_account", ["مستشفى الأمل", []])).id;
+    for (const variant of ["مستشفي الامل", "مستشفى الأمل", "مستشفى الامل"]) {
+      const rows = await read(s.empA, "select id from public.match_directory($1)", [`${variant} محتاجة جهاز`]);
+      expect(rows).toEqual([expect.objectContaining({ id: amal })]);
+    }
+    expect(await as(s.empA2, "create_account", ["مستشفي الامل", []])).toMatchObject({ id: amal, duplicate: true });
+  });
+
+  it("lists possible duplicates and lets an admin merge them without losing an opportunity", async () => {
+    const keep = (await as<{ id: string }>(s.empA, "create_account", ["مستشفى الشفاء", []])).id;
+    const drop = (await as<{ id: string }>(s.empA, "create_account", ["الشفاء", ["Shifa"]])).id;
+    const opp = await as<Created>(s.empA, "create_opportunity",
+      [null, randomUUID(), drop, null, "جهاز أكسجين", 1, null, null, null, null]);
+    const dups = await read(s.adminA, "select kind, keep_id, drop_id from public.directory_duplicates()");
+    expect(dups).toContainEqual({ kind: "account", keep_id: keep, drop_id: drop });
+
+    await expect(as(s.empA, "merge_directory", ["account", keep, drop])).rejects.toThrow(/forbidden/);
+    const merged = await as<{ moved: number; aliases: string[] }>(s.adminA, "merge_directory", ["account", keep, drop]);
+    expect(merged.moved).toBe(1);
+    expect(merged.aliases).toEqual(expect.arrayContaining(["الشفاء", "Shifa"]));
+    const [o] = await read(s.empA, "select account_id from public.opportunities where id = $1", [opp.id]);
+    expect(o.account_id).toBe(keep);
+    expect(await read(s.empA, "select id from public.accounts where id = $1", [drop])).toHaveLength(0);
+    // The old spelling still finds the customer in chat.
+    expect(await read(s.empA, "select id from public.match_directory($1)", ["الشفاء محتاجة جهاز"]))
+      .toEqual([expect.objectContaining({ id: keep })]);
+    expect(await read(s.adminA, "select * from public.directory_duplicates() where drop_id = $1", [drop])).toHaveLength(0);
+  });
+});
+
 describe("opportunity + follow-up from one message", () => {
   it("creates exactly one opportunity and one task, even when replayed 3 times", async () => {
     const m = await msg(s.empA, "مستشفى النيل محتاجة ١٠ أجهزة BiPAP وعرض سعر الخميس");
@@ -189,6 +221,18 @@ describe("tasks", () => {
     const done = await as<{ status: string }>(s.empA, "task_action", [t.id, 3, "complete", "خلصت"]);
     expect(done.status).toBe("done");
     await expect(as(s.adminA, "task_action", [t.id, 4, "cancel"])).rejects.toThrow(/invalid_transition/);
+  });
+
+  it("a completed task can be undone by its assignee, back to where it was (item 13)", async () => {
+    const t = await as<TaskRes>(s.empA, "create_task", [null, randomUUID(), "أبعت العرض", null, "2026-12-20"]);
+    await as(s.empA, "task_action", [t.id, 1, "start"]);
+    await as(s.empA, "task_action", [t.id, 2, "complete", "اتبعت"]);
+    await expect(as(s.adminA, "task_action", [t.id, 3, "reopen"])).rejects.toThrow(/forbidden/);
+    const back = await as<{ status: string; version: number }>(s.empA, "task_action", [t.id, 3, "reopen"]);
+    expect(back).toMatchObject({ status: "in_progress", version: 4 });
+    const [row] = await read(s.empA, "select status, done_at, completion_note from public.tasks where id = $1", [t.id]);
+    expect(row).toMatchObject({ status: "in_progress", done_at: null, completion_note: null });
+    await expect(as(s.empA, "task_action", [t.id, 4, "reopen"])).rejects.toThrow(/invalid_transition/);
   });
 });
 

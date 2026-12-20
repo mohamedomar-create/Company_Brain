@@ -125,7 +125,10 @@ textarea.input { resize: vertical; unicode-bidi: plaintext; }
 .sheet > h2 + * { margin-top: 12px; }
 .sheet-head { display: flex; align-items: center; gap: 10px; }
 .sheet-head h2 { flex: 1; }
-.count { color: var(--ink-2); font-weight: 400; }
+/* A count is its own small badge, never touching the word before it ("المهام1"): item 16. */
+.count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em;
+  margin-inline-start: 6px; padding: 0 6px; border-radius: 999px; background: var(--nile-soft); color: var(--nile-2);
+  font-size: .78em; font-weight: 600; line-height: 1; vertical-align: middle; }
 .list { list-style: none; margin: 0; padding: 0; }
 .list > li { padding-block: 14px; border-bottom: 1px solid var(--line); }
 .list > li:last-child { border-bottom: 0; padding-bottom: 2px; }
@@ -330,3 +333,35 @@ details > summary::-webkit-details-marker { display: none; }
 .compare .before { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--brick-soft); white-space: pre-wrap; }
 @media (max-width: 640px) { .compare { grid-template-columns: 1fr; } }
 .banner { margin: 12px 16px 0; }
+
+/* Phase 2: the app's own field errors and dialogs (no browser bubbles or confirm boxes). */
+.field-error { grid-column: 1 / -1; margin: 0; border-radius: var(--r-control); padding: 10px 14px;
+  background: var(--brick-soft); color: var(--brick); font-size: var(--fs-1); }
+.field-error.warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  background: var(--saffron-soft); color: var(--ink); }
+.field-error.warn span { flex: 1 1 100%; }
+.input[aria-invalid="true"] { border-color: var(--brick); box-shadow: 0 0 0 3px var(--brick-soft); }
+/* Dates are typed day/month/year left to right even inside an Arabic page (item 11). */
+.input[type="date"] { direction: ltr; text-align: end; }
+.dialog { border: 0; border-radius: var(--r-sheet); padding: 20px; max-width: min(92vw, 420px);
+  box-shadow: var(--shadow); color: var(--ink); background: var(--surface); }
+.dialog::backdrop { background: rgba(27, 38, 36, .35); }
+.dialog p { margin: 0 0 16px; font-size: var(--fs-2); }
+.dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.dialog .btn.danger { background: var(--brick); color: #fff; }
+.toast { position: fixed; inset-inline: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); margin-inline: auto; z-index: 50;
+  max-width: 460px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; overflow: hidden;
+  border-radius: var(--r-control); background: var(--ink); color: #fff; box-shadow: var(--shadow); }
+.toast span:first-of-type { flex: 1; }
+.toast .btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .5); }
+.toast-bar { position: absolute; inset-inline-start: 0; bottom: 0; height: 3px; width: 100%; background: var(--saffron);
+  transform-origin: left; animation: toast-shrink linear forwards; }
+[dir="rtl"] .toast-bar { transform-origin: right; }
+@keyframes toast-shrink { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .toast-bar { animation: none; } }
+.item.done .title { color: var(--ink-2); text-decoration: line-through; text-decoration-color: var(--line); }
+
+/* Text people typed keeps its own direction (dir="auto"), but in the Arabic UI it stays on the right
+   like everything else, even when it starts with Latin letters ("ZZ QA مهمة"): item 15. */
+html[dir="rtl"] [dir="auto"]:not(input):not(textarea) { text-align: right; }
+html[dir="ltr"] [dir="auto"]:not(input):not(textarea) { text-align: left; }
