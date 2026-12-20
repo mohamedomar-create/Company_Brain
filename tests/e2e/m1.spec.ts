@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+const arDigits = (n: number) => String(n).replace(/[0-9]/g, (c) => "٠١٢٣٤٥٦٧٨٩"[Number(c)]);
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
 const EMP_A = "e2e-emp-a@example.test";
 const ADMIN_A = "e2e-admin-a@example.test";
@@ -29,7 +30,7 @@ test("signed-out visitors land on an Arabic RTL login page", async ({ page }) =>
 test("employee saves a note, reloads, and sees it persisted", async ({ page }) => {
   await login(page.request, EMP_A);
   await page.goto("/chat");
-  const marker = `اختبار ${Date.now()}`;
+  const marker = `اختبار ${arDigits(Date.now())}`;
   await send(page, `سجل معلومة: مستشفى النيل بتفضل التوريد الأحد (${marker})`);
   const reply = page.getByTestId("msg-brain").filter({ hasText: marker });
   await expect(reply).toContainText("حفظت المعلومة دي كمسودة");
@@ -43,7 +44,7 @@ test("employee saves a note, reloads, and sees it persisted", async ({ page }) =
 test("without an AI key, free text gets a clear manual-mode reply (no fake answer)", async ({ page }) => {
   await login(page.request, EMP_A);
   await page.goto("/chat");
-  const marker = `${Date.now()}`;
+  const marker = `${arDigits(Date.now())}`;
   await send(page, `ازيك؟ ${marker}`);
   const lastBrain = page.getByTestId("msg-brain").last();
   await expect(lastBrain).toContainText(/المساعد الذكي مش متاح دلوقتي|مفيش معلومة مسجلة/);
@@ -51,7 +52,7 @@ test("without an AI key, free text gets a clear manual-mode reply (no fake answe
 
 test("retrying the same message never creates duplicates", async ({ page }) => {
   await login(page.request, EMP_A);
-  const clientKey = crypto.randomUUID();
+  const clientKey = "a" + crypto.randomUUID().slice(1); // starts with a letter, so its digits stay Latin in replies
   const text = `سجل معلومة: retry check ${clientKey}`;
   const results = [];
   for (let i = 0; i < 3; i++) {
@@ -69,7 +70,7 @@ test("retrying the same message never creates duplicates", async ({ page }) => {
 test("a message typed while offline survives a reload and can be retried", async ({ page, context }) => {
   await login(page.request, EMP_A);
   await page.goto("/chat");
-  const marker = `offline ${Date.now()}`;
+  const marker = `offline ${arDigits(Date.now())}`;
   await context.setOffline(true);
   await send(page, `سجل معلومة: ${marker}`);
   await expect(page.getByRole("button", { name: "إعادة المحاولة" })).toBeVisible();

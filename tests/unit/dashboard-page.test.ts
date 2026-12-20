@@ -66,7 +66,7 @@ describe("dashboard page", () => {
     expect(html).toContain("مستشفى الحياة بتفضل الدفع");  // draft waiting for review
     expect(html).toContain("أبعت عرض السعر");             // overdue task
     expect(html).toContain("منى عادل");                    // team row
-    expect(html).toMatch(/1 مهمة متأخرة/);
+    expect(html).toMatch(/١ مهمة متأخرة/);
     expect(html).toContain('id="lines"');
     expect(html).toContain("BIPAP");                 // briefing
   });

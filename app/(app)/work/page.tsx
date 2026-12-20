@@ -2,16 +2,18 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { cairoToday } from "@/lib/domain/dates";
-import { LANG_COOKIE, parseLang, t, type Dict } from "@/lib/i18n";
+import { addDays, cairoToday } from "@/lib/domain/dates";
+import { LANG_COOKIE, formMsgs, parseLang, pastCheck, t, type Dict } from "@/lib/i18n";
+import { AppForm } from "@/components/app-form";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { IconPlus } from "@/components/icons";
 import {
-  Flash, OPP_COLS, OppItem, TASK_COLS, TaskItem, canManage, type OppRow, type People, type TaskRow, type Viewer,
+  DoneItem, Flash, OPP_COLS, OppItem, TASK_COLS, TaskItem, canManage, type OppRow, type People, type TaskRow, type Viewer,
 } from "@/components/work";
 import { createOpportunity, createTask } from "./actions";
+import { fmtNumber } from "@/lib/format";
 
-const fill = (s: string, n: number) => s.replace("{n}", String(n));
+
 
 export default async function WorkPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const member = await currentMember();
@@ -23,7 +25,8 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const sb = await supabaseServer();
   const today = cairoToday();
 
-  const [tasksQ, oppsQ, peopleQ, accountsQ, productsQ] = await Promise.all([
+  const weekAgo = `${addDays(today, -7)}T00:00:00Z`;
+  const [tasksQ, oppsQ, peopleQ, accountsQ, productsQ, doneQ] = await Promise.all([
     sb.from("tasks").select(TASK_COLS).eq("assignee_id", member.userId).in("status", ["pending_ack", "open", "in_progress"])
       .order("due_on", { ascending: true, nullsFirst: false }).limit(200),
     sb.from("opportunities").select(OPP_COLS).eq("owner_id", member.userId).not("stage", "in", "(won,lost)")
@@ -31,7 +34,11 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
     sb.from("memberships").select("user_id, display_name, department, active").order("display_name"),
     tab === "opps" ? sb.from("accounts").select("id, name").order("name").limit(500) : Promise.resolve({ data: [] }),
     tab === "opps" ? sb.from("products").select("id, name").eq("active", true).order("name").limit(500) : Promise.resolve({ data: [] }),
+    // «خلصت»: what I finished this week (item 13).
+    sb.from("tasks").select(TASK_COLS).eq("assignee_id", member.userId).eq("status", "done").gte("done_at", weekAgo)
+      .order("done_at", { ascending: false }).limit(20),
   ]);
+  const done = (doneQ.data ?? []) as TaskRow[];
   const tasks = (tasksQ.data ?? []) as TaskRow[];
   const opps = (oppsQ.data ?? []) as unknown as OppRow[];
   const people: People = new Map((peopleQ.data ?? []).map((p) => [p.user_id, { name: p.display_name, department: p.department }]));
@@ -51,6 +58,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   ];
   const overdue = groups[1].list.length;
   const dueToday = groups[2].list.length;
+  const fill = (s: string, n: number) => s.replace("{n}", fmtNumber(n, d.lang));
   const lead = tab === "opps" ? fill(d.ui.oppsLead, opps.length)
     : overdue ? fill(d.ui.overdueLead, overdue) : dueToday ? fill(d.ui.todayLead, dueToday) : d.ui.allClear;
 
@@ -63,21 +71,27 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
             <p>{lead}</p>
           </div>
           <nav className="tabs" aria-label={d.w.title}>
-            <Link href="/work" aria-current={tab === "tasks" ? "page" : undefined}>{d.ui.tabTasks} <span className="count">{tasks.length}</span></Link>
-            <Link href="/work?tab=opps" aria-current={tab === "opps" ? "page" : undefined}>{d.ui.tabOpps} <span className="count">{opps.length}</span></Link>
+            <Link href="/work" aria-current={tab === "tasks" ? "page" : undefined}>{d.ui.tabTasks} <span className="count">{fmtNumber(tasks.length, d.lang)}</span></Link>
+            <Link href="/work?tab=opps" aria-current={tab === "opps" ? "page" : undefined}>{d.ui.tabOpps} <span className="count">{fmtNumber(opps.length, d.lang)}</span></Link>
           </nav>
         </header>
-        <Flash d={d} sp={sp} />
+        <Flash d={d} sp={sp} back={tab === "opps" ? "/work?tab=opps" : "/work"} />
 
         {tab === "tasks" ? (
           <section className="sheet" id="tasks">
-            {tasks.length === 0 && <div className="empty-state"><p>{d.ui.emptyTasks}</p></div>}
+            {tasks.length === 0 && done.length === 0 && <div className="empty-state"><p>{d.ui.emptyTasks}</p></div>}
             {groups.filter((g) => g.list.length).map((g) => (
               <div key={g.label}>
-                <h3 className={`group-label ${g.tone}`}>{g.label} <span className="count">{g.list.length}</span></h3>
+                <h3 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h3>
                 <ul className="list">{g.list.map((x) => <TaskItem key={x.id} t={x} d={d} v={v} people={people} />)}</ul>
               </div>
             ))}
+            {done.length > 0 && (
+              <div data-testid="done-section">
+                <h3 className="group-label done">{d.w.doneSection} <span className="count">{fmtNumber(done.length, d.lang)}</span></h3>
+                <ul className="list">{done.map((x) => <DoneItem key={x.id} t={x} d={d} />)}</ul>
+              </div>
+            )}
             <AddTask d={d} assignable={assignable} />
           </section>
         ) : (
@@ -97,10 +111,10 @@ function AddTask({ d, assignable }: { d: Dict; assignable: { user_id: string; di
   return (
     <details className="add" style={{ marginTop: 16 }}>
       <summary className="btn ghost"><IconPlus />{d.ui.newTask}</summary>
-      <form action={createTask} className="form-grid">
+      <AppForm action={createTask} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "due", cairoToday())} testId="new-task">
         <input type="hidden" name="key" value={randomUUID()} />
         <label>{d.w.taskTitle}<input className="input" name="title" required maxLength={300} dir="auto" /></label>
-        <label>{d.w.due}<input className="input" type="date" name="due" /></label>
+        <label>{d.w.due}<input className="input" type="date" dir="ltr" name="due" /></label>
         {assignable.length > 0 ? (
           <label>{d.w.assignee}
             <select className="input" name="assignee" defaultValue="">
@@ -110,7 +124,7 @@ function AddTask({ d, assignable }: { d: Dict; assignable: { user_id: string; di
           </label>
         ) : <input type="hidden" name="assignee" value="" />}
         <div><button className="btn">{d.w.create}</button></div>
-      </form>
+      </AppForm>
     </details>
   );
 }
@@ -119,7 +133,7 @@ function AddOpp({ d, accounts, products }: { d: Dict; accounts: { id: string; na
   return (
     <details className="add" style={{ marginTop: 16 }}>
       <summary className="btn ghost"><IconPlus />{d.ui.newOpp}</summary>
-      <form action={createOpportunity} className="form-grid">
+      <AppForm action={createOpportunity} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "followDue", cairoToday())}>
         <input type="hidden" name="key" value={randomUUID()} />
         <label>{d.w.account}
           <select className="input" name="account" defaultValue="">
@@ -143,9 +157,9 @@ function AddOpp({ d, accounts, products }: { d: Dict; accounts: { id: string; na
           </select>
         </label>
         <label>{d.w.followUp}<input className="input" name="followUp" maxLength={300} dir="auto" /></label>
-        <label>{d.w.nextDate}<input className="input" name="followDue" type="date" /></label>
+        <label>{d.w.nextDate}<input className="input" name="followDue" type="date" dir="ltr" /></label>
         <div><button className="btn">{d.w.create}</button></div>
-      </form>
+      </AppForm>
     </details>
   );
 }

@@ -8,9 +8,10 @@ import { loadReviewQueue } from "@/lib/knowledge/review";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit } from "@/lib/knowledge/types";
 import { currentMember, supabaseServer, type Member } from "@/lib/supabase/server";
-import { ArchiveButton } from "./archive-button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { CorrectForm } from "./correct-form";
 import { reviewKnowledge, type KnowledgeError } from "./actions";
+import { fmtDate as formatDate, fmtNumber, localDigits } from "@/lib/format";
 
 type Item = {
   id: string; title: string; content: string; kind: keyof Dict["kKind"]; status: keyof Dict["kStatus"];
@@ -49,8 +50,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   );
 }
 
-const fmtDate = (iso: string, lang: string) =>
-  new Date(iso).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { year: "numeric", month: "short", day: "numeric" });
+const fmtDate = (iso: string, lang: string) => formatDate(iso, lang === "en" ? "en" : "ar", { year: true });
 
 function Badges({ d, it }: {
   d: Dict; it: Pick<Item, "kind" | "status" | "verification"> & { corrected?: boolean; title?: string; content?: string };
@@ -97,7 +97,7 @@ function List({ d, lang, data }: { d: Dict; lang: string; data: ListData }) {
           <ul className="rows">
             {hits.map((h) => (
               <li key={h.id}>
-                <Link className="grow" href={`/knowledge?item=${h.id}`}><b>{h.title}</b></Link>
+                <Link className="grow" href={`/knowledge?item=${h.id}`}><b dir="auto">{localDigits(h.title, d.lang)}</b></Link>
                 <Badges d={d} it={h} />
                 <span className="muted">{fmtDate(h.observed_at, lang)}</span>
               </li>
@@ -112,7 +112,7 @@ function List({ d, lang, data }: { d: Dict; lang: string; data: ListData }) {
     <ul className="rows">
       {list.map((i) => (
         <li key={i.id}>
-          <Link className="grow" href={`/knowledge?item=${i.id}`}><b>{i.title}</b></Link>
+          <Link className="grow" href={`/knowledge?item=${i.id}`}><b dir="auto">{localDigits(i.title, d.lang)}</b></Link>
           <Badges d={d} it={{ ...i, corrected: !!i.supersedes_id }} />
           <span className="muted">{fmtDate(i.observed_at, lang)}</span>
         </li>
@@ -123,7 +123,7 @@ function List({ d, lang, data }: { d: Dict; lang: string; data: ListData }) {
     <>
       {review.length > 0 && (
         <section className="panel">
-          <h2>{d.kReview} <span className="count" data-testid="review-count">{review.length}</span></h2>
+          <h2>{d.kReview} <span className="count" data-testid="review-count">{fmtNumber(review.length, d.lang)}</span></h2>
           {rows(review)}
         </section>
       )}
@@ -163,7 +163,7 @@ async function Detail({ sb, d, lang, member, id, error }: {
 
   return (
     <>
-      <p><Link href="/knowledge">← {d.kBack}</Link></p>
+      <p><Link href="/knowledge" data-testid="back-link"><span aria-hidden>{d.lang === "ar" ? "→" : "←"}</span> {d.kBack}</Link></p>
       <section className="panel">
         {item.status === "superseded" && (
           <p role="status" className="notice">
@@ -171,14 +171,14 @@ async function Detail({ sb, d, lang, member, id, error }: {
             {newer.data && <Link href={`/knowledge?item=${(newer.data as { id: string }).id}`}>{d.kSeeCurrent}</Link>}
           </p>
         )}
-        <h2 dir="auto">{item.title}</h2>
+        <h2 dir="auto">{localDigits(item.title, d.lang)}</h2>
         <Badges d={d} it={{ ...item, corrected: !!item.supersedes_id }} />
-        <p className="content" dir="auto">{item.content}</p>
+        <p className="content" dir="auto">{localDigits(item.content, d.lang)}</p>
         {current && titleMismatch(item.title, item.content).length > 0 && (
           <p role="status" className="notice">{d.kMismatch.replace("{nums}", titleMismatch(item.title, item.content).join("، "))}</p>
         )}
         <p className="muted">
-          {d.kBy}: {(author.data as { display_name: string } | null)?.display_name ?? "—"} · {fmtDate(item.observed_at, lang)}
+          {d.kBy}: {(author.data as { display_name: string } | null)?.display_name ?? "—"}{d.sep}{fmtDate(item.observed_at, lang)}
         </p>
         {error && <p className="error" role="alert">{d.kErrors[error] ?? d.kErrors.failed}</p>}
         {actions.length > 0 && (
@@ -186,10 +186,9 @@ async function Detail({ sb, d, lang, member, id, error }: {
             {actions.map((a) => (
               <form key={a} action={reviewKnowledge}>
                 <input type="hidden" name="id" value={item.id} />
-                <input type="hidden" name="action" value={a} />
                 {a === "archive"
-                  ? <ArchiveButton label={d.kActions.archive} confirmText={d.kConfirmArchive} />
-                  : <button className="btn small">{d.kActions[a]}</button>}
+                  ? <ConfirmButton label={d.kActions.archive} confirmText={d.kConfirmArchive} name="action" value={a} cancelLabel={d.ui.confirmNo} />
+                  : <button className="btn small" name="action" value={a}>{d.kActions[a]}</button>}
               </form>
             ))}
           </div>
@@ -210,10 +209,10 @@ async function Detail({ sb, d, lang, member, id, error }: {
             {versions.map((v, i) => (
               <li key={v.id}>
                 <span className="grow" dir="auto">
-                  {v.id === id ? <b>{v.title}</b> : <Link href={`/knowledge?item=${v.id}`}>{v.title}</Link>}
+                  {v.id === id ? <b dir="auto">{localDigits(v.title, d.lang)}</b> : <Link href={`/knowledge?item=${v.id}`} dir="auto">{localDigits(v.title, d.lang)}</Link>}
                   <br /><span className="muted" dir="auto">{v.content.length > 200 ? v.content.slice(0, 199) + "…" : v.content}</span>
                 </span>
-                <span className="muted">{fmtDate(v.created_at, lang)} · {i === 0 && v.status !== "superseded" ? d.kCurrent : d.kStatus[v.status]}</span>
+                <span className="muted">{fmtDate(v.created_at, lang)}{d.sep}{i === 0 && v.status !== "superseded" ? d.kCurrent : d.kStatus[v.status]}</span>
               </li>
             ))}
           </ol>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Dict } from "@/lib/i18n";
+import { fmtDate, fmtMoney as money, fmtNumber, localDigits } from "@/lib/format";
 
 type Card = {
   type: string; id?: string; title?: string; reason?: string; date?: string;
@@ -92,9 +93,10 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
     m.author === "user" && (m.local === "unsent" || m.status === "failed");
   // Only the newest question's buttons are live; older questions were replaced or answered.
   const liveChoice = [...messages].reverse().find((m) => m.author === "brain")?.meta?.cards?.find((c) => c.type === "choice");
-  const fmtDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(d.dateLocale,
-    { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
-  const fmtMoney = (v: number, c: string) => `${v.toLocaleString(d.dateLocale)} ${c}`;
+  const fmtDay = (iso: string) => fmtDate(iso, d.lang, { weekday: true });
+  const fmtMoney = (v: number, c: string) => money(v, c, d.lang);
+  // The Brain's words in the member's digits; what the member typed stays as typed.
+  const shown = (m: Local) => (m.author === "user" ? m.content : localDigits(m.content, d.lang));
 
   return (
     <section className="chat">
@@ -113,13 +115,13 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
           </div>
         )}
         {messages.map((m) => (
-          <div key={m.client_key + m.id} className={`bubble ${m.author === "user" ? "mine" : "brain"}`}
+          <div key={m.client_key + m.id} className={`bubble ${m.author === "user" ? "mine" : "brain"}`} dir="auto"
             data-testid={`msg-${m.author}`}>
-            {m.content}
+            {shown(m)}
             {m.meta?.cards?.filter((c) => c.type === "knowledge_draft").map((c) => (
               <div key={c.id} className="card">
                 📝 {c.status === "published" ? d.kStatus.published : d.draftSaved}:{" "}
-                <Link href={`/knowledge?item=${c.id}`}><b>{c.title}</b></Link>
+                <Link href={`/knowledge?item=${c.id}`}><b dir="auto">{c.title}</b></Link>
               </div>
             ))}
             {m.meta?.cards?.some((c) => c.type === "knowledge_source") && (
@@ -127,11 +129,12 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
                 <span className="muted">{d.kSources}</span>
                 {m.meta.cards.filter((c) => c.type === "knowledge_source").map((c) => (
                   <Link key={c.id} className="card source" href={`/knowledge?item=${c.id}`}>
-                    <b>{c.title}</b>
+                    <b dir="auto">{c.title}</b>
                     <span className="muted">
-                      {" "}· {c.date}
-                      {c.status === "draft" && ` · ${d.kStatus.draft}`}
-                      {c.status === "published" && ` · ${d.kVerification[c.verification === "verified" ? "verified" : "unverified"]}`}
+                      {" "}{[c.date ? fmtDate(c.date, d.lang) : "",
+                        c.status === "draft" ? d.kStatus.draft : "",
+                        c.status === "published" ? d.kVerification[c.verification === "verified" ? "verified" : "unverified"] : ""]
+                        .filter(Boolean).join(d.sep)}
                     </span>
                   </Link>
                 ))}
@@ -139,18 +142,18 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
             )}
             {m.meta?.cards?.filter((c) => c.type === "opportunity").map((c) => (
               <Link key={c.id} href="/work?tab=opps" className="card work" data-testid="opp-card">
-                💼 <b>{c.title}</b> · {c.description}
+                💼 <b dir="auto">{c.title}</b>{d.sep}{localDigits(c.description ?? "", d.lang)}
                 <span className="muted">
-                  {c.quantity ? ` · ${d.w.quantity} ${c.quantity}` : ""}
-                  {c.value != null && c.currency ? ` · ${fmtMoney(c.value, c.currency)}` : ""}
-                  {c.stage ? ` · ${d.w.stage[c.stage as keyof typeof d.w.stage] ?? c.stage}` : ""}
+                  {c.quantity ? `${d.sep}${d.w.quantity} ${fmtNumber(c.quantity, d.lang)}` : ""}
+                  {c.value != null && c.currency ? `${d.sep}${fmtMoney(c.value, c.currency)}` : ""}
+                  {c.stage ? `${d.sep}${d.w.stage[c.stage as keyof typeof d.w.stage] ?? c.stage}` : ""}
                 </span>
               </Link>
             ))}
             {m.meta?.cards?.filter((c) => c.type === "task").map((c) => (
               <Link key={c.id} href="/work#tasks" className="card work" data-testid="task-card">
-                ✅ <b>{c.title}</b>
-                <span className="muted"> · {c.due_on ? fmtDay(c.due_on) : d.w.noDue}</span>
+                ✅ <b dir="auto">{c.title}</b>
+                <span className="muted">{d.sep}{c.due_on ? fmtDay(c.due_on) : d.w.noDue}</span>
               </Link>
             ))}
             {m.meta?.cards?.filter((c) => c.type === "choice").map((c) => (
@@ -167,7 +170,7 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
             {m.author === "user" && !m.local && m.status === "processing" && <span className="state">{d.processing}</span>}
             {lastUserFailed(m) && (
               <span className="state error">
-                {d.failed} ·{" "}
+                {d.failed}{d.sep}
                 <button className="btn ghost small" onClick={() => deliver(m.client_key, m.content, m.choice)}>{d.retry}</button>
               </span>
             )}
@@ -186,7 +189,10 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
           <label className="visually-hidden" htmlFor="composer">{d.chatPlaceholder}</label>
           <textarea id="composer" ref={inputRef} rows={1} maxLength={4000} dir="auto"
             placeholder={d.chatPlaceholder} value={text} onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) submit(); }} />
+            onKeyDown={(e) => {
+              // Enter sends, Shift+Enter is a new line (item 10). Not while an Arabic/IME word is still being composed.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+            }} />
           <button className="btn" disabled={!text.trim()}>{d.send}</button>
         </form>
       </div>

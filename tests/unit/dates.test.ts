@@ -48,7 +48,7 @@ describe("helpers", () => {
     expect(withoutPhrase("عرض سعر يوم الأحد", "يوم الأحد")).toBe("عرض سعر");
   });
   it("formats absolute dates", () => {
-    expect(formatDay("2026-12-24", "en")).toBe("Thu, 24 December 2026");
+    expect(formatDay("2026-12-24", "en")).toBe("Thu, 24 Dec 2026");
     expect(formatDay("2026-12-24", "ar")).toContain("الخميس");
   });
 });

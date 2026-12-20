@@ -1,3 +1,4 @@
+import { fmtNumber } from "@/lib/format";
 import { addDays } from "@/lib/domain/dates";
 import { OPEN_STAGES, type Stage } from "@/lib/domain/work";
 import { awaitingReview } from "@/lib/knowledge/review";
@@ -116,7 +117,7 @@ export function briefing(lang: "ar" | "en", f: ReturnType<typeof facts>, money: 
   const ar = lang === "ar";
   const out: Segment[] = [];
   const say = (text: string) => out.push({ text });
-  const num = (n: number, word: string, href: string, hot = false) => out.push({ text: `${n} ${word}`, href, hot });
+  const num = (n: number, word: string, href: string, hot = false) => out.push({ text: `${fmtNumber(n, lang)} ${word}`, href, hot });
   if (!f.overdue.length && !f.dueToday.length && !f.stale.length && !f.openOpps.length && !f.drafts.length) {
     say(ar ? "كل حاجة هادية. مفيش شغل متأخر ولا فرص مفتوحة لسه." : "All quiet. Nothing is overdue and there are no open opportunities yet.");
     return out;

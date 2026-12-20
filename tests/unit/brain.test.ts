@@ -51,10 +51,31 @@ describe("manual mode (no AI provider)", () => {
     const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
     expect(calls.map((c) => c.fn)).toEqual(["search_knowledge"]);
     expect(ai.answer).toHaveBeenCalledTimes(1); // tried, and its failure is recorded inside
-    expect(out.content).toContain("محتوى 1");
+    expect(out.content).toContain("محتوى ١");
     expect(out.content).toContain("مسودة");
     expect(out.meta.cards).toEqual([expect.objectContaining({ type: "knowledge_source", id: "id-1" })]);
     expect(ai.interpret).not.toHaveBeenCalled();
+  });
+
+  it("leads with a one-line answer and drops a weaker match (مستشفى الامل, not النيل)", async () => {
+    const amal = hit(1, { title: "مستشفى الأمل بتدفع بعد 45 يوم", content: "مستشفى الأمل بتدفع بعد 45 يوم", hits: 3, terms: 3,
+      observed_at: "2026-12-17T09:00:00Z" });
+    const nile = hit(2, { title: "مستشفى النيل بتدفع بعد 60 يوم", content: "مستشفى النيل بتدفع بعد 60 يوم", hits: 2, terms: 3 });
+    const { sb } = fakeSb({ search: [amal, nile] });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى الامل بتدفع بعد قد ايه؟");
+    expect(out.content).toBe("مستشفى الأمل بتدفع بعد ٤٥ يوم — مسجلة ١٧ ديسمبر، غير مؤكدة");
+    expect(out.content.split("\n")).toHaveLength(1);
+    expect(out.meta.cards).toEqual([expect.objectContaining({ id: "id-1" })]);
+    // The AI, when on, only ever sees the best match.
+    expect(ai.answer.mock.calls[0][3]).toEqual([amal]);
+  });
+
+  it("lists equally good matches one line each", async () => {
+    const a = hit(1, { hits: 2, terms: 2 }), b = hit(2, { hits: 2, terms: 2 }), c = hit(3, { hits: 1, terms: 2 });
+    const { sb } = fakeSb({ search: [a, b, c] });
+    const out = await handleMessage(sb, ctx, "m1", "مستشفى بتدفع امتى؟");
+    expect(out.content.split("\n")).toHaveLength(3);
+    expect(out.meta.cards?.map((x) => (x as { id: string }).id)).toEqual(["id-1", "id-2"]);
   });
 
   it("abstains when nothing is recorded", async () => {
@@ -133,7 +154,7 @@ describe("AI mode", () => {
     const { sb } = fakeSb({ search: [hit(1), hit(2)] });
     ai.answer.mockResolvedValue({ ok: true, value: { found: true, text: "بتدفع بعد ٦٠ يوم.", cited: [hit(2)] } });
     const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
-    expect(out.content).toBe("بتدفع بعد ٦٠ يوم.");
+    expect(out.content).toBe("بتدفع بعد ٦٠ يوم. — مسجلة ١ ديسمبر، غير مؤكدة");
     expect(out.meta.cards).toEqual([expect.objectContaining({ id: "id-2" })]);
     expect(ai.interpret).not.toHaveBeenCalled();
   });
@@ -149,7 +170,7 @@ describe("AI mode", () => {
     const { sb } = fakeSb({ search: [hit(1)] });
     ai.answer.mockResolvedValue({ ok: false, reason: "error" });
     const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
-    expect(out.content).toContain("محتوى 1");
+    expect(out.content).toContain("محتوى ١");
     expect(out.status).toBe("done");
   });
 

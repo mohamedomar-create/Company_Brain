@@ -38,9 +38,9 @@ describe("one count for notes awaiting review", () => {
     const { default: Knowledge } = await import("@/app/(app)/knowledge/page");
     const dash = renderToStaticMarkup(await Dashboard({ searchParams: Promise.resolve({}) }));
     const know = renderToStaticMarkup(await Knowledge({ searchParams: Promise.resolve({}) }));
-    const dashCount = dash.match(/data-testid="review-count"[^>]*>(\d+)</)?.[1];
-    const knowCount = know.match(/data-testid="review-count"[^>]*>(\d+)</)?.[1];
-    expect(dashCount).toBe("2");
-    expect(knowCount).toBe("2");
+    const dashCount = dash.match(/data-testid="review-count"[^>]*>([\d٠-٩]+)</)?.[1];
+    const knowCount = know.match(/data-testid="review-count"[^>]*>([\d٠-٩]+)</)?.[1];
+    expect(dashCount).toBe("٢");
+    expect(knowCount).toBe("٢");
   });
 });
