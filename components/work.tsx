@@ -4,7 +4,7 @@ import { cairoToday } from "@/lib/domain/dates";
 import { stageMoves, taskActions, type Stage, type TaskStatus } from "@/lib/domain/work";
 import { formMsgs, type Dict } from "@/lib/i18n";
 import { moveStage, taskAction, updateOpportunity } from "@/app/(app)/work/actions";
-import { fmtDate, fmtMoney as money } from "@/lib/format";
+import { fmtDate, fmtMoney as money, localDigits } from "@/lib/format";
 import { AppForm } from "@/components/app-form";
 import { UndoToast } from "@/components/undo-toast";
 
@@ -65,7 +65,7 @@ export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: D
           </button>
         </form>
       ) : <span className="lead" aria-hidden>•</span>}
-      <span className="title" dir="auto">{t.title}</span>
+      <span className="title" dir="auto">{localDigits(t.title, d.lang)}</span>
       <span className="meta">
         <span className={`badge ${due}`}>{t.due_on ? fmtDay(t.due_on, d) : d.w.noDue}</span>
         {t.status !== "open" && <span className={`badge ${t.status === "pending_ack" ? "attention" : "nile"}`}>{d.w.taskStatus[t.status]}</span>}
@@ -116,7 +116,7 @@ export function DoneItem({ t, d, back = "/work" }: { t: TaskRow; d: Dict; back?:
   return (
     <li className="item done" data-testid="done-task">
       <span className="lead" aria-hidden><IconCheck /></span>
-      <span className="title" dir="auto">{t.title}</span>
+      <span className="title" dir="auto">{localDigits(t.title, d.lang)}</span>
       <span className="meta">{t.due_on && <span className="badge">{fmtDay(t.due_on, d)}</span>}</span>
       <div className="row-actions">
         <form action={taskAction}>
@@ -147,7 +147,7 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
       <span className="lead" aria-hidden>{initial(name)}</span>
       <span className="title">{name} <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span></span>
       <span className="meta">
-        <span style={{ color: "var(--ink)" }} dir="auto">{o.description}</span>
+        <span style={{ color: "var(--ink)" }} dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
         {o.quantity != null && <span>{d.w.quantity} {o.quantity}</span>}
         <span>{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
         {o.owner_id !== v.userId && <span>{people.get(o.owner_id)?.name ?? "—"}</span>}

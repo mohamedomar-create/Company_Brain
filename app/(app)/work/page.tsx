@@ -13,7 +13,7 @@ import {
 import { createOpportunity, createTask } from "./actions";
 import { fmtNumber } from "@/lib/format";
 
-const fill = (s: string, n: number) => s.replace("{n}", String(n));
+
 
 export default async function WorkPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const member = await currentMember();
@@ -58,6 +58,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   ];
   const overdue = groups[1].list.length;
   const dueToday = groups[2].list.length;
+  const fill = (s: string, n: number) => s.replace("{n}", fmtNumber(n, d.lang));
   const lead = tab === "opps" ? fill(d.ui.oppsLead, opps.length)
     : overdue ? fill(d.ui.overdueLead, overdue) : dueToday ? fill(d.ui.todayLead, dueToday) : d.ui.allClear;
 

@@ -135,7 +135,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           ))}
         </ul>
         <details><summary>+ {d.w.addAccount}</summary><DirForm kind="account" d={d} /></details>
-        <h3>{d.w.products} ({products.data?.length ?? 0})</h3>
+        <h3>{d.w.products} ({num(products.data?.length ?? 0)})</h3>
         <ul className="rows">
           {(products.data ?? []).map((p) => (
             <li key={p.id}>

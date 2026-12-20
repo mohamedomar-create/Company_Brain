@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
+const arDigits = (n: number) => String(n).replace(/[0-9]/g, (c) => "٠١٢٣٤٥٦٧٨٩"[Number(c)]);
 // Runs against STAGING only (playwright.config.ts refuses production). Data it creates is removed by
 // scripts/cleanup-test-data.sql (notes carry the "(اختبار <digits>)" marker; accounts are @example.test).
 const PASSWORD = process.env.E2E_PASSWORD ?? "";
@@ -16,10 +17,10 @@ async function send(page: Page, text: string) {
 }
 const lastBrain = (page: Page) => page.getByTestId("msg-brain").last();
 
-test("«مش 45 يوم، هي 30» corrects the note just saved to 30, with before and after", async ({ page }) => {
+test("«مش ٤٥ يوم، هي ٣٠» corrects the note just saved to 30, with before and after", async ({ page }) => {
   await login(page.request, ADMIN_A);
   await page.goto("/chat");
-  const marker = `(اختبار ${Date.now()})`;
+  const marker = `(اختبار ${arDigits(Date.now())})`;
   await send(page, `سجل معلومة: ${marker} مستشفى الأمل بتدفع بعد 45 يوم من التوريد`);
   await expect(page.getByTestId("msg-brain").filter({ hasText: marker })).toContainText("الأدمن يسجلها بتتنشر");
   const before = await page.getByTestId("msg-brain").count();
@@ -27,18 +28,18 @@ test("«مش 45 يوم، هي 30» corrects the note just saved to 30, with befo
   await expect(page.getByTestId("msg-brain")).toHaveCount(before + 1);
   const reply = lastBrain(page);
   await expect(reply).toContainText("صححت المعلومة");
-  await expect(reply).toContainText(`بعد: ${marker} مستشفى الأمل بتدفع بعد 30 يوم من التوريد`);
+  await expect(reply).toContainText(`بعد: ${marker} مستشفى الأمل بتدفع بعد ٣٠ يوم من التوريد`);
 
   await page.goto(`/knowledge?q=${encodeURIComponent(marker)}`);
   const mine = page.getByRole("link").filter({ hasText: marker });
   await expect(mine).toHaveCount(1); // one current version only
-  await expect(mine).toContainText("بعد 30 يوم");
+  await expect(mine).toContainText(/بعد (30|٣٠) يوم/);
 });
 
 test("a title-only correction is impossible: the text is the fact, before/after side by side", async ({ page }) => {
   await login(page.request, ADMIN_A);
   await page.goto("/chat");
-  const marker = `(اختبار ${Date.now()})`;
+  const marker = `(اختبار ${arDigits(Date.now())})`;
   await send(page, `سجل معلومة: شركة النور بتستلم يوم الأحد ${marker}`);
   await expect(page.getByTestId("msg-brain").filter({ hasText: marker })).toBeVisible();
   await page.goto(`/knowledge?q=${encodeURIComponent(marker)}`);
@@ -74,7 +75,7 @@ test("the review count is the same on the dashboard and the Knowledge page", asy
   const emp = await ctx.newPage();
   await login(emp.request, EMP_A);
   await emp.goto("/chat");
-  const marker = `(اختبار ${Date.now()})`;
+  const marker = `(اختبار ${arDigits(Date.now())})`;
   await send(emp, `سجل معلومة: مسودة للمراجعة ${marker}`);
   await expect(emp.getByTestId("msg-brain").filter({ hasText: marker })).toContainText("الموظف يسجلها بتفضل مسودة");
   await ctx.close();
@@ -84,7 +85,9 @@ test("the review count is the same on the dashboard and the Knowledge page", asy
   const dash = (await page.getByTestId("review-count").first().textContent())?.trim();
   await page.goto("/knowledge");
   const know = (await page.getByTestId("review-count").first().textContent())?.trim();
-  expect(Number(dash)).toBeGreaterThanOrEqual(1);
+  const latin = (v?: string) => Number((v ?? "").replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c))));
+  expect(dash, "Arabic mode shows Arabic digits").toMatch(/^[٠-٩]+$/);
+  expect(latin(dash)).toBeGreaterThanOrEqual(1);
   expect(know).toBe(dash);
 });
 

@@ -8,6 +8,8 @@ export function parseLang(v: string | undefined | null): Lang {
 const ar = {
   appName: "Company Brain",
   lang: "ar" as Lang,
+  // Between bits of metadata. Not "·": next to Arabic digits it reads as a zero (٢٠ · → ٢٠٠).
+  sep: "، ",
   dateLocale: "ar-EG",
   navChat: "المحادثة",
   navAdmin: "الإعدادات",
@@ -332,6 +334,7 @@ type Dict = typeof ar;
 const en: Dict = {
   appName: "Company Brain",
   lang: "en" as Lang,
+  sep: " · ",
   dateLocale: "en-GB",
   navChat: "Chat",
   navAdmin: "Settings",

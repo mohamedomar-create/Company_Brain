@@ -131,9 +131,10 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
                   <Link key={c.id} className="card source" href={`/knowledge?item=${c.id}`}>
                     <b dir="auto">{c.title}</b>
                     <span className="muted">
-                      {" "}· {c.date ? fmtDate(c.date, d.lang) : ""}
-                      {c.status === "draft" && ` · ${d.kStatus.draft}`}
-                      {c.status === "published" && ` · ${d.kVerification[c.verification === "verified" ? "verified" : "unverified"]}`}
+                      {" "}{[c.date ? fmtDate(c.date, d.lang) : "",
+                        c.status === "draft" ? d.kStatus.draft : "",
+                        c.status === "published" ? d.kVerification[c.verification === "verified" ? "verified" : "unverified"] : ""]
+                        .filter(Boolean).join(d.sep)}
                     </span>
                   </Link>
                 ))}
@@ -141,18 +142,18 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
             )}
             {m.meta?.cards?.filter((c) => c.type === "opportunity").map((c) => (
               <Link key={c.id} href="/work?tab=opps" className="card work" data-testid="opp-card">
-                💼 <b dir="auto">{c.title}</b> · {localDigits(c.description ?? "", d.lang)}
+                💼 <b dir="auto">{c.title}</b>{d.sep}{localDigits(c.description ?? "", d.lang)}
                 <span className="muted">
-                  {c.quantity ? ` · ${d.w.quantity} ${fmtNumber(c.quantity, d.lang)}` : ""}
-                  {c.value != null && c.currency ? ` · ${fmtMoney(c.value, c.currency)}` : ""}
-                  {c.stage ? ` · ${d.w.stage[c.stage as keyof typeof d.w.stage] ?? c.stage}` : ""}
+                  {c.quantity ? `${d.sep}${d.w.quantity} ${fmtNumber(c.quantity, d.lang)}` : ""}
+                  {c.value != null && c.currency ? `${d.sep}${fmtMoney(c.value, c.currency)}` : ""}
+                  {c.stage ? `${d.sep}${d.w.stage[c.stage as keyof typeof d.w.stage] ?? c.stage}` : ""}
                 </span>
               </Link>
             ))}
             {m.meta?.cards?.filter((c) => c.type === "task").map((c) => (
               <Link key={c.id} href="/work#tasks" className="card work" data-testid="task-card">
                 ✅ <b dir="auto">{c.title}</b>
-                <span className="muted"> · {c.due_on ? fmtDay(c.due_on) : d.w.noDue}</span>
+                <span className="muted">{d.sep}{c.due_on ? fmtDay(c.due_on) : d.w.noDue}</span>
               </Link>
             ))}
             {m.meta?.cards?.filter((c) => c.type === "choice").map((c) => (
@@ -169,7 +170,7 @@ export function Chat({ initial, d }: { initial: ChatMessage[]; d: Dict }) {
             {m.author === "user" && !m.local && m.status === "processing" && <span className="state">{d.processing}</span>}
             {lastUserFailed(m) && (
               <span className="state error">
-                {d.failed} ·{" "}
+                {d.failed}{d.sep}
                 <button className="btn ghost small" onClick={() => deliver(m.client_key, m.content, m.choice)}>{d.retry}</button>
               </span>
             )}

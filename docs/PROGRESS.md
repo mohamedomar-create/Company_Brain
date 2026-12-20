@@ -197,6 +197,26 @@ Results: unit 171/171, DB 73/73, E2E 14/14 against staging. Migrations `trusted_
 
 **After merge (owner):** approve applying the two migrations to production; run `scripts/cleanup-test-data.sql` in the production SQL editor as a report first, then with delete on. To turn the assistant on, add the `AI_*` variables in Railway.
 
+## Phase 2 — everyday bugs (2026-12-20)
+
+Branch `claude/phase2-bugs-1797683825`. Each fix has a test that failed before and passes after. Screenshots (375 px, Arabic, staging data): `docs/screenshots/phase2/before-*.png` and `after-*.png`.
+
+| Item | What changed | Test |
+|---|---|---|
+| 7 One-line answers | Leads with the fact + «مسجلة … ، مؤكدة/غير مؤكدة», keeps only the strongest matches | `brain` (الأمل vs النيل), E2E item 7 |
+| 8 Spelling variants | Likely duplicates listed in Settings with «دمج»; merge moves deals and keeps the old name as an alias | `tests/db/work` (variants, merge, admin only) |
+| 9 Digits | One system per language everywhere, codes left alone; «، » separator | `format`, E2E digit scan of 5 pages |
+| 10 Enter | Enter sends, Shift+Enter new line | E2E item 10 |
+| 11–12 Forms | Typed dates in either digit system; errors name the field; no browser bubbles or confirm boxes | `forms` (parser + code scans), E2E items 11–12 |
+| 13 Undo | 5-second «تراجع», «خلصت» section, reopen to previous status | `tests/db/work` reopen, E2E item 13 |
+| 14 Past dates | «الميعاد ده فات — تحطه النهارده؟» on the form and in chat | `work-engine`, E2E item 14 |
+| 15–17 Layout | `dir="auto"` per item, count badges, → back arrow in Arabic | E2E 375 px |
+| 18–19 Shortcuts | «فرصي المفتوحة» works; «مهامي النهارده» is today + overdue | `work`, `work-engine`, E2E 18–19 |
+
+Results: unit 190/190, DB 76/76, E2E 23/23 against staging. Migrations `task_reopen` and `directory_merge` applied to staging only.
+
+**After merge (owner):** approve applying `20261219140000_task_reopen.sql` and `20261219140100_directory_merge.sql` to production. Until `task_reopen` is applied, «تراجع» and «رجعها» do not work; until `directory_merge` is applied, the duplicates list in Settings does not appear.
+
 ## Known limitations / deferred
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.

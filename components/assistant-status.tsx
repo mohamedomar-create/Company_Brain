@@ -25,7 +25,7 @@ export function AssistantStatus({ d, h, lang }: { d: Dict; h: Health; lang: stri
       {h.total7d === 0 ? <p className="muted">{d.aiNoFailures}</p> : (
         <>
           <p><b>{d.aiFailures7d}: {fmtNumber(h.total7d, L)}</b>
-            {h.lastFailureAt && <span className="muted"> · {d.aiLastFailure}: {when(h.lastFailureAt)}</span>}</p>
+            {h.lastFailureAt && <span className="muted">{d.sep}{d.aiLastFailure}: {when(h.lastFailureAt)}</span>}</p>
           <ul className="rows">
             {Object.entries(h.byReason).sort((a, b) => b[1] - a[1]).map(([code, n]) => (
               <li key={code}><span className="grow">{reasonText(d, code)}</span>

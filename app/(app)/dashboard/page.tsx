@@ -20,7 +20,7 @@ import {
 import { createTask } from "../work/actions";
 import { reviewKnowledge } from "../knowledge/actions";
 import { loadReviewQueue } from "@/lib/knowledge/review";
-import { fmtDate, fmtNumber } from "@/lib/format";
+import { fmtDate, fmtNumber, localDigits } from "@/lib/format";
 
 type PipelineRow = { stage: string; currency: string | null; opportunities: number; with_value: number; total_value: number | null };
 const LIMIT = 8;
@@ -133,7 +133,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   {f.drafts.slice(0, LIMIT).map((n) => (
                     <li key={n.id} className="item">
                       <span className="lead" aria-hidden>i</span>
-                      <Link className="title" href={`/knowledge?item=${n.id}`} dir="auto">{n.title}</Link>
+                      <Link className="title" href={`/knowledge?item=${n.id}`} dir="auto">{localDigits(n.title, d.lang)}</Link>
                       <span className="meta">{peopleMap.get(n.author_id)?.name ?? "—"} <span>{fmtDay(n.created_at.slice(0, 10), d)}</span></span>
                       <div className="row-actions">
                         <form action={reviewKnowledge}>
@@ -185,7 +185,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </div>
                   <div className="totals">
                     {money.map((m) => <div key={m}><b>{m}</b><span className="muted">{d.w.total}</span></div>)}
-                    {unknown > 0 && <div><b>{unknown}</b><span className="muted">{d.w.unknownCount.replace("{n} ", "")}</span></div>}
+                    {unknown > 0 && <div><b>{fmtNumber(unknown, d.lang)}</b><span className="muted">{d.w.unknownCount.replace("{n} ", "")}</span></div>}
                   </div>
                 </>
               )}
@@ -216,9 +216,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <article key={r.id} className="report-person">
                 <h3>{r.name}</h3>
                 <p className="report-counts">
-                  <span><b>{r.notes}</b> {d.dash.savedNotes}</span>
-                  <span><b>{r.opps}</b> {d.dash.newOpps}</span>
-                  <span><b>{r.done}</b> {d.dash.doneTasks}</span>
+                  <span><b>{fmtNumber(r.notes, d.lang)}</b> {d.dash.savedNotes}</span>
+                  <span><b>{fmtNumber(r.opps, d.lang)}</b> {d.dash.newOpps}</span>
+                  <span><b>{fmtNumber(r.done, d.lang)}</b> {d.dash.doneTasks}</span>
                 </p>
                 {r.lines.length === 0 ? <p className="muted">{d.dash.nothingYet}</p> : (
                   <ul>
@@ -227,7 +227,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                         <span className={`badge ${l.kind === "note" ? "" : l.kind === "opp" ? "nile" : "done"}`}>
                           {l.kind === "note" ? d.dash.lineNote : l.kind === "opp" ? d.dash.lineOpp : d.dash.lineDone}
                         </span>{" "}
-                        {l.kind === "note" ? <Link href={`/knowledge?item=${l.id}`} dir="auto">{l.text}</Link> : <span dir="auto">{l.text}</span>}
+                        {l.kind === "note" ? <Link href={`/knowledge?item=${l.id}`} dir="auto">{localDigits(l.text, d.lang)}</Link> : <span dir="auto">{localDigits(l.text, d.lang)}</span>}
                       </li>
                     ))}
                   </ul>
@@ -249,10 +249,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td>{r.name}</td>
-                    <td className="num">{r.open}</td>
-                    <td className={`num ${r.overdue ? "hot" : ""}`}>{r.overdue}</td>
-                    <td className="num">{r.doneWeek}</td>
-                    <td className="num">{r.opps}</td>
+                    <td className="num">{fmtNumber(r.open, d.lang)}</td>
+                    <td className={`num ${r.overdue ? "hot" : ""}`}>{fmtNumber(r.overdue, d.lang)}</td>
+                    <td className="num">{fmtNumber(r.doneWeek, d.lang)}</td>
+                    <td className="num">{fmtNumber(r.opps, d.lang)}</td>
                     <td className="muted">{r.last ? fmtDay(r.last.slice(0, 10), d) : d.dash.never}</td>
                   </tr>
                 ))}
@@ -267,7 +267,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <div className="sheet-head"><h2>{d.dash.byTopic} <span className="count">{fmtNumber(notes.length, d.lang)}</span></h2><Link className="btn ghost small" href="/knowledge">{d.dash.open}</Link></div>
           {kinds.length === 0 ? <div className="empty-state"><p>{d.dash.groupEmpty}</p></div> : (
             <div className="stats">
-              {kinds.map(([k, n]) => <div key={k} className="stat">{d.kKind[k as keyof Dict["kKind"]] ?? k}<b>{n}</b></div>)}
+              {kinds.map(([k, n]) => <div key={k} className="stat">{d.kKind[k as keyof Dict["kKind"]] ?? k}<b>{fmtNumber(n, d.lang)}</b></div>)}
             </div>
           )}
         </section>
@@ -303,18 +303,18 @@ function Clusters({ title, list, d }: { title: string; list: ReturnType<typeof c
                   {c.opps.slice(0, 6).map((o) => (
                     <div key={o.id} className="line">
                       <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span>{" "}
-                      {o.description}{o.quantity != null ? ` (${o.quantity})` : ""}
+                      {localDigits(o.description ?? "", d.lang)}{o.quantity != null ? ` (${fmtNumber(o.quantity, d.lang)})` : ""}
                     </div>
                   ))}
                   {c.tasks.slice(0, 4).map((x) => (
                     <div key={x.id} className="line">
-                      <span className="badge">{x.due_on ? fmtDay(x.due_on, d) : d.w.noDue}</span> <bdi dir="auto">{x.title}</bdi>
+                      <span className="badge">{x.due_on ? fmtDay(x.due_on, d) : d.w.noDue}</span> <bdi dir="auto">{localDigits(x.title, d.lang)}</bdi>
                     </div>
                   ))}
                   {c.notes.slice(0, 6).map((n) => (
                     <div key={n.id} className="line">
                       <span className={`badge ${n.status === "draft" ? "draft" : "published"}`}>{d.kKind[n.kind as keyof Dict["kKind"]] ?? n.kind}</span>{" "}
-                      <Link href={`/knowledge?item=${n.id}`} dir="auto">{n.title}</Link>
+                      <Link href={`/knowledge?item=${n.id}`} dir="auto">{localDigits(n.title, d.lang)}</Link>
                     </div>
                   ))}
                 </div>
@@ -360,9 +360,9 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
                 )}
                 <p className="muted line-meta">
                   {[...Object.entries(l.money).map(([c, v]) => fmtMoney(Math.round(v * 100) / 100, c, d)),
-                    l.unpriced ? d.dash.unpriced.replace("{n}", String(l.unpriced)) : "",
-                    d.dash.atCustomers.replace("{n}", String(l.customers.length)),
-                    d.dash.byPeople.replace("{n}", String(l.people.length))].filter(Boolean).join(sep)}
+                    l.unpriced ? d.dash.unpriced.replace("{n}", fmtNumber(l.unpriced, d.lang)) : "",
+                    d.dash.atCustomers.replace("{n}", fmtNumber(l.customers.length, d.lang)),
+                    d.dash.byPeople.replace("{n}", fmtNumber(l.people.length, d.lang))].filter(Boolean).join(sep)}
                 </p>
                 <details className="cluster">
                   <summary><span className="name">{d.dash.showOpps}</span><IconChevron /></summary>
@@ -370,7 +370,7 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
                     {l.opps.map((o) => (
                       <div key={o.id} className="line">
                         <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span>{" "}
-                        <b>{o.account?.name ?? accountName(o.account_id)}</b>{sep}<span dir="auto">{o.description}</span>
+                        <b>{o.account?.name ?? accountName(o.account_id)}</b>{sep}<span dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
                         {o.quantity != null ? ` (${o.quantity})` : ""}
                         <span className="muted">{sep}{people.get(o.owner_id)?.name ?? "—"}</span>
                       </div>
@@ -378,7 +378,7 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
                     {l.notes.slice(0, 4).map((n) => (
                       <div key={n.id} className="line">
                         <span className="badge">{d.kKind[n.kind as keyof Dict["kKind"]] ?? n.kind}</span>{" "}
-                        <Link href={`/knowledge?item=${n.id}`} dir="auto">{n.title}</Link>
+                        <Link href={`/knowledge?item=${n.id}`} dir="auto">{localDigits(n.title, d.lang)}</Link>
                       </div>
                     ))}
                   </div>

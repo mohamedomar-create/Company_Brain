@@ -27,3 +27,25 @@ describe("one digit system per language", () => {
     expect(fmtMoney(1250, "EGP", "ar")).toBe("١٬٢٥٠ EGP");
   });
 });
+
+describe("metadata separator (Arabic zero ٠ looks like ·)", () => {
+  it("Arabic uses «، » between bits of metadata, and the pages that show dates use it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { t } = await import("@/lib/i18n");
+    expect(t("ar").sep).toBe("، ");
+    for (const f of ["components/chat.tsx", "app/(app)/knowledge/page.tsx", "components/assistant-status.tsx"]) {
+      const code = readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(\*|\/\/)/.test(l)).join("\n");
+      expect(code, f).not.toMatch(/·/);
+    }
+  });
+});
+
+describe("localDigits leaves codes alone", () => {
+  it("never half-converts a UUID, URL or product code", async () => {
+    const { localDigits } = await import("@/lib/format");
+    const id = "a2b7e5c2-9079-4d38-9300-6b5913d42b97";
+    expect(localDigits(`retry check ${id}`, "ar")).toBe(`retry check ${id}`);
+    expect(localDigits("BiPAP2 و 10 أجهزة بـ 1,250.5 جنيه، 20-12-2026", "ar")).toBe("BiPAP2 و ١٠ أجهزة بـ ١٬٢٥٠٫٥ جنيه، ٢٠-١٢-٢٠٢٦");
+    expect(localDigits("https://x.test/a/12", "ar")).toBe("https://x.test/a/12");
+  });
+});

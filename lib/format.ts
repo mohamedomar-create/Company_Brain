@@ -14,8 +14,11 @@ export function localDigits(text: string, lang: Lang): string {
   if (lang === "en") {
     return text.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0));
   }
-  return text.replace(/(^|[^A-Za-z0-9])(\d+(?:[.,]\d+)*)(?![A-Za-z0-9])/g, (_m, pre: string, num: string) =>
-    pre + num.replace(/\d/g, (c) => AR[Number(c)]).replace(/\.(?=[٠-٩])/g, "٫").replace(/,(?=[٠-٩])/g, "٬"));
+  // A token with any Latin letter in it (BiPAP2, a UUID, a URL, AI_API_KEY) is a code and stays exactly as written.
+  return text.replace(/[A-Za-z0-9_][A-Za-z0-9_\-.,:/@#%]*/g, (tok) => {
+    if (/[A-Za-z]/.test(tok)) return tok;
+    return tok.replace(/\d/g, (c) => AR[Number(c)]).replace(/(?<=[٠-٩])\.(?=[٠-٩])/g, "٫").replace(/(?<=[٠-٩]),(?=[٠-٩])/g, "٬");
+  });
 }
 
 const locale = (lang: Lang) => (lang === "ar" ? "ar-EG" : "en-US");
