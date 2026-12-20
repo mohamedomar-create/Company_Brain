@@ -48,3 +48,25 @@ export async function reviewKnowledge(formData: FormData) {
   }
   redirect(`/knowledge?item=${id}${error ? `&error=${errorCode(error.message)}` : ""}`);
 }
+
+const bulkSchema = z.object({
+  ids: z.array(z.uuid()).min(1).max(100),
+  action: z.enum(["publish", "archive", "verify"]),
+});
+const SKIP = ["use_approve_policy", "not_draft", "not_published", "forbidden"] as const;
+
+/** Item 20: publish / archive / confirm several notes at once; each goes through the same rules as one. */
+export async function reviewBulk(formData: FormData) {
+  const back = String(formData.get("back") ?? "/knowledge").startsWith("/knowledge") ? String(formData.get("back") ?? "/knowledge") : "/knowledge";
+  const glue = back.includes("?") ? "&" : "?";
+  const p = bulkSchema.safeParse({ ids: formData.getAll("ids"), action: formData.get("action") });
+  if (!p.success) redirect(`${back}${glue}bulk=none#review`);
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("review_bulk", { p_ids: p.data!.ids, p_action: p.data!.action });
+  revalidatePath("/knowledge");
+  revalidatePath("/dashboard");
+  if (error || !data) redirect(`${back}${glue}bulk=failed#review`);
+  const skipped = (data.skipped as { reason: string }[]).map((x) => SKIP.find((k) => x.reason.includes(k)) ?? "other");
+  const qs = new URLSearchParams({ bulk: "done", n: String(data.done), skip: skipped.join(",") });
+  redirect(`${back}${glue}${qs}#review`);
+}

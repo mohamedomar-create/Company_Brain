@@ -6,24 +6,34 @@ import { supabaseServer } from "@/lib/supabase/server";
 
 // Authorization is enforced in the database functions (admin only); these only validate input.
 const inviteSchema = z.object({
-  email: z.email().max(200),
+  email: z.string().trim().toLowerCase().pipe(z.email().max(200)),
   displayName: z.string().trim().min(1).max(120),
   role: z.enum(["employee", "manager", "admin"]),
   department: z.string().trim().max(80).optional(),
 });
+export type InviteError = "email" | "name" | "member" | "open" | "invalid" | "failed";
+export type InviteState = { ok: boolean; error?: InviteError } | null;
 
-export async function inviteMember(_: unknown, formData: FormData): Promise<{ ok: boolean; error?: string }> {
+/** Item 24: says which field is wrong and why — bad email, missing name, already a member, invitation already open. */
+export async function inviteMember(_: unknown, formData: FormData): Promise<InviteState> {
   const parsed = inviteSchema.safeParse({
-    email: formData.get("email"), displayName: formData.get("displayName"),
+    email: formData.get("email") ?? "", displayName: formData.get("displayName") ?? "",
     role: formData.get("role"), department: formData.get("department") || undefined,
   });
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success) {
+    const path = parsed.error.issues[0]?.path[0];
+    return { ok: false, error: path === "email" ? "email" : path === "displayName" ? "name" : "invalid" };
+  }
   const sb = await supabaseServer();
   const { error } = await sb.rpc("invite_member", {
     p_email: parsed.data.email, p_display_name: parsed.data.displayName,
     p_role: parsed.data.role, p_department: parsed.data.department ?? null,
   });
-  if (error) return { ok: false, error: /already|duplicate|unique/i.test(error.message) ? "exists" : "failed" };
+  if (error) {
+    if (/already_member/.test(error.message)) return { ok: false, error: "member" };
+    if (/invitations_one_open_per_email|duplicate|unique/i.test(error.message)) return { ok: false, error: "open" };
+    return { ok: false, error: "failed" };
+  }
   revalidatePath("/admin");
   return { ok: true };
 }
@@ -86,10 +96,26 @@ export async function saveDirectoryEntry(formData: FormData) {
 export async function mergeDirectory(formData: FormData) {
   const p = z.object({ kind: z.enum(["account", "product"]), keep: z.uuid(), drop: z.uuid() })
     .safeParse({ kind: formData.get("kind"), keep: formData.get("keep"), drop: formData.get("drop") });
-  if (!p.success) redirect("/admin?dir=invalid#directory");
+  if (!p.success || p.data.keep === p.data.drop) redirect("/admin?dir=invalid#directory");
   const sb = await supabaseServer();
   const { error } = await sb.rpc("merge_directory", { p_kind: p.data!.kind, p_keep: p.data!.keep, p_drop: p.data!.drop });
   revalidatePath("/admin");
   revalidatePath("/dashboard");
   redirect(`/admin?dir=${error ? "failed" : "merged"}#directory`);
+}
+
+/** Item 25: archive or restore a customer or product. Archived entries stay in history and reports but are no
+ *  longer matched in chat or offered in pickers; restoring brings them back unchanged. */
+export async function setDirectoryActive(formData: FormData) {
+  const p = z.object({ kind: z.enum(["account", "product"]), id: z.uuid(), active: z.enum(["true", "false"]) })
+    .safeParse({ kind: formData.get("kind"), id: formData.get("id"), active: formData.get("active") });
+  if (!p.success) redirect("/admin?dir=invalid#directory");
+  const { kind, id } = p.data!;
+  const active = p.data!.active === "true";
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc(kind === "account" ? "set_account_active" : "set_product_active", { p_id: id, p_active: active });
+  const failed = !!error;
+  revalidatePath("/admin");
+  revalidatePath("/work");
+  redirect(`/admin?dir=${failed ? "failed" : active ? "restored" : "archived"}#directory`);
 }

@@ -39,7 +39,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const today = cairoToday();
   const since = `${addDays(today, -56)}T00:00:00Z`;
 
-  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ, review] = await Promise.all([
+  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ, review, changesQ] = await Promise.all([
     sb.from("tasks").select("id, title, due_on, status, version, assignee_id, creator_id, opportunity_id, updated_at, done_at")
       .or(`status.in.(pending_ack,open,in_progress),done_at.gte.${since}`).limit(2000),
     sb.from("opportunities").select(`${OPP_COLS}, account_id, product_id, created_at`).limit(2000),
@@ -47,9 +47,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       .in("status", ["draft", "published"]).order("created_at", { ascending: false }).limit(1000),
     sb.from("accounts").select("id, name, aliases").limit(1000),
     sb.from("products").select("id, name, aliases").limit(1000),
-    sb.from("memberships").select("user_id, display_name, department, active").order("display_name"),
+    sb.from("memberships").select("user_id, display_name, department, active, is_test").order("display_name"),
     sb.rpc("pipeline_summary"),
     loadReviewQueue<DNote>(sb),
+    sb.rpc("week_changes"),
   ]);
   const tasks = (tasksQ.data ?? []) as DTask[];
   const opps = (oppsQ.data ?? []) as unknown as (DOpp & OppRow)[];
@@ -60,7 +61,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const me = people.find((p) => p.user_id === member.userId);
   const v: Viewer = { userId: member.userId, role: member.role, department: me?.department ?? null };
   const isAdmin = member.role === "admin";
-  const team = people.filter((p) => isAdmin || canManage(v, p.user_id, peopleMap));
+  // Item 23: test accounts never appear in the team table or the weekly report.
+  const team = people.filter((p) => !p.is_test && (isAdmin || canManage(v, p.user_id, peopleMap)));
+  const changes = (changesQ.data ?? []) as Change[];
 
   const f = facts({ today, tasks, opps, notes, review: isAdmin ? review : [] });
   const money = Object.entries(pipe.reduce<Record<string, number>>((acc, r) => {
@@ -237,6 +240,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         </section>
 
+        <WeekChanges d={d} changes={changes} lang={lang} />
+
         <section className="sheet" id="team">
           <div className="sheet-head"><h2>{d.dash.team} <span className="count">{fmtNumber(rows.length, d.lang)}</span></h2></div>
           <div style={{ overflowX: "auto" }}>
@@ -397,6 +402,35 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
             );
           })}
         </div>
+      )}
+    </section>
+  );
+}
+
+type Change = { at: string; actor_name: string; entity: string; entity_id: string; action: string; label: string | null; detail: Record<string, string> | null };
+
+/** Item 23: what changed in the last 7 days, newest first (test accounts left out by the database). */
+function WeekChanges({ d, changes, lang }: { d: Dict; changes: Change[]; lang: string }) {
+  const verb = (c: Change) => {
+    const map = d.dash.change[c.entity as keyof Dict["dash"]["change"]] as Record<string, string> | undefined;
+    const v = map?.[c.action] ?? c.action;
+    return v.replace("{to}", d.w.stage[(c.detail?.to ?? "") as keyof Dict["w"]["stage"]] ?? c.detail?.to ?? "");
+  };
+  const href = (c: Change) => c.entity === "knowledge_item" ? `/knowledge?item=${c.entity_id}` : c.entity === "opportunity" ? "#lines" : undefined;
+  return (
+    <section className="sheet" id="changes" data-testid="week-changes">
+      <h2>{d.dash.changes}</h2>
+      <p className="muted" style={{ margin: "4px 0 12px" }}>{d.dash.changesHint}</p>
+      {changes.length === 0 ? <p className="muted">{d.dash.changesNone}</p> : (
+        <ul className="rows changes">
+          {changes.map((c, i) => (
+            <li key={`${c.entity_id}-${c.at}-${i}`}>
+              <span className={`badge ${c.action === "stage_changed" && c.detail?.to === "won" ? "won" : c.action === "stage_changed" && c.detail?.to === "lost" ? "lost" : ""}`}>{verb(c)}</span>
+              <span className="grow">{href(c) ? <a href={href(c)} dir="auto">{localDigits(c.label ?? "—", d.lang)}</a> : <bdi dir="auto">{localDigits(c.label ?? "—", d.lang)}</bdi>}</span>
+              <span className="muted">{c.actor_name}{d.sep}{fmtDate(c.at, lang === "en" ? "en" : "ar")}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

@@ -12,7 +12,7 @@ export type DOpp = { id: string; description: string; quantity: number | null; v
   next_action_date: string | null; no_next_reason: string | null; updated_at: string; created_at: string };
 export type DNote = { id: string; title: string; content: string; kind: string; status: string; author_id: string; created_at: string };
 export type DEntry = { id: string; name: string; aliases: string[] | null };
-export type DPerson = { user_id: string; display_name: string; department: string | null; active: boolean };
+export type DPerson = { user_id: string; display_name: string; department: string | null; active: boolean; is_test?: boolean };
 
 export const STALE_DAYS = 14;
 const open = (t: DTask) => t.status === "pending_ack" || t.status === "open" || t.status === "in_progress";

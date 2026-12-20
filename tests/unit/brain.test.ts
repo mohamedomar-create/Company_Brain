@@ -49,7 +49,7 @@ describe("manual mode (no AI provider)", () => {
   it("answers a question from permitted sources with source cards", async () => {
     const { sb, calls } = fakeSb({ search: [hit(1, { status: "draft" })] });
     const out = await handleMessage(sb, ctx, "m1", "مستشفى النيل بتدفع بعد قد إيه؟");
-    expect(calls.map((c) => c.fn)).toEqual(["search_knowledge"]);
+    expect(calls.map((c) => c.fn)).toEqual(["search_knowledge", "note_used"]);
     expect(ai.answer).toHaveBeenCalledTimes(1); // tried, and its failure is recorded inside
     expect(out.content).toContain("محتوى ١");
     expect(out.content).toContain("مسودة");
@@ -61,8 +61,10 @@ describe("manual mode (no AI provider)", () => {
     const amal = hit(1, { title: "مستشفى الأمل بتدفع بعد 45 يوم", content: "مستشفى الأمل بتدفع بعد 45 يوم", hits: 3, terms: 3,
       observed_at: "2026-12-17T09:00:00Z" });
     const nile = hit(2, { title: "مستشفى النيل بتدفع بعد 60 يوم", content: "مستشفى النيل بتدفع بعد 60 يوم", hits: 2, terms: 3 });
-    const { sb } = fakeSb({ search: [amal, nile] });
+    const { sb, calls } = fakeSb({ search: [amal, nile] });
     const out = await handleMessage(sb, ctx, "m1", "مستشفى الامل بتدفع بعد قد ايه؟");
+    // Item 21: the note the answer rests on counts one use; the weaker one does not.
+    expect(calls.find((c) => c.fn === "note_used")?.args).toEqual({ p_ids: ["id-1"] });
     expect(out.content).toBe("مستشفى الأمل بتدفع بعد ٤٥ يوم — مسجلة ١٧ ديسمبر، غير مؤكدة");
     expect(out.content.split("\n")).toHaveLength(1);
     expect(out.meta.cards).toEqual([expect.objectContaining({ id: "id-1" })]);
@@ -102,7 +104,7 @@ describe("manual mode (no AI provider)", () => {
     const { sb, calls } = fakeSb({ search: [hit(1)] });
     ai.interpret.mockResolvedValue({ ok: false, reason: "off" });
     const out = await handleMessage(sb, { ...ctx, uiLang: "en" }, "m1", "dpc");
-    expect(calls.map((c) => c.args.p_query)).toEqual(["dpc"]);
+    expect(calls.filter((c) => c.fn === "search_knowledge").map((c) => c.args.p_query)).toEqual(["dpc"]);
     expect(out.meta.cards).toEqual([expect.objectContaining({ type: "knowledge_source", id: "id-1" })]);
   });
 

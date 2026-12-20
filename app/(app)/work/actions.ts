@@ -35,15 +35,19 @@ const backTo = (f: FormData) => (BACK.includes(field(f, "back")) ? field(f, "bac
 
 const taskSchema = z.object({
   key: z.uuid(), title: z.string().trim().min(1).max(300), due: day, assignee: z.union([z.uuid(), z.literal("")]),
+  opportunity: z.union([z.uuid(), z.literal("")]),
 });
 
 export async function createTask(f: FormData) {
-  const p = taskSchema.safeParse({ key: field(f, "key"), title: field(f, "title"), due: field(f, "due"), assignee: field(f, "assignee") });
+  const p = taskSchema.safeParse({
+    key: field(f, "key"), title: field(f, "title"), due: field(f, "due"), assignee: field(f, "assignee"),
+    opportunity: field(f, "opportunity") ?? "",
+  });
   if (!p.success) back(backTo(f), { field: fieldError(p.error.issues, DATE_FIELDS) });
-  const { key, title, due, assignee } = p.data!;
+  const { key, title, due, assignee, opportunity } = p.data!;
   const sb = await supabaseServer();
   const { data, error } = await sb.rpc("create_task", {
-    p_source_message_id: null, p_key: key, p_title: title, p_assignee_id: assignee || null, p_due_on: due, p_opportunity_id: null,
+    p_source_message_id: null, p_key: key, p_title: title, p_assignee_id: assignee || null, p_due_on: due, p_opportunity_id: opportunity || null,
   });
   back(backTo(f), error ? { error: errorCode(error.message) } : { ok: data?.duplicate ? "duplicate" : "created" });
 }
