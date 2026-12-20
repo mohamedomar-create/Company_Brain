@@ -98,7 +98,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <section className="briefing" aria-label={d.dash.title}>
           <p className="hello">{hello}</p>
           <p className="story">
-            {[...story, ...(topLine ? [{ text: ` ${d.dash.topLine}` }, { text: `${topLine.label} (${topLine.open} ${d.dash.openOpps2})`, href: "#lines" }, { text: "." }] : [])].map((s: { text: string; href?: string; hot?: boolean }, i) => s.href
+            {[...story, ...(topLine ? [{ text: ` ${d.dash.topLine}` }, { text: `${topLine.label} (${fmtNumber(topLine.open, d.lang)} ${d.dash.openOpps2})`, href: "#lines" }, { text: "." }] : [])].map((s: { text: string; href?: string; hot?: boolean }, i) => s.href
               ? <a key={i} href={s.href} className={s.hot ? "hot" : undefined}>{s.text}</a>
               : <span key={i}>{s.text}</span>)}
           </p>
@@ -350,8 +350,8 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
                   {l.source === "auto" && <span className="badge attention" title={d.dash.autoHint}>{d.dash.auto}</span>}
                 </header>
                 <div className="line-figures">
-                  <div><b>{l.open}</b><span>{d.dash.openOpps2}</span></div>
-                  {l.quantity > 0 && <div><b>{l.quantity}</b><span>{d.dash.units}</span></div>}
+                  <div><b>{fmtNumber(l.open, d.lang)}</b><span>{d.dash.openOpps2}</span></div>
+                  {l.quantity > 0 && <div><b>{fmtNumber(l.quantity, d.lang)}</b><span>{d.dash.units}</span></div>}
                   {l.won > 0 && <div><b>{fmtNumber(l.won, d.lang)}</b><span>{d.dash.wonCount}</span></div>}
                 </div>
                 {l.open > 0 && (

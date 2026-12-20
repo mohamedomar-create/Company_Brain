@@ -83,5 +83,9 @@ describe("dashboard page", () => {
     expect(html).toContain("اتنقلت لـ عرض سعر");
     expect(html).toContain("سياسة الخصم");
     expect(html).not.toContain("E2E Employee A");
+    // Item 9: product-line cards and the briefing's top line count in Arabic digits, never Latin ones.
+    const lines = html.slice(html.indexOf('id="lines"'));
+    for (const card of lines.split('data-testid="product-line"').slice(1)) expect(card.slice(0, 1500)).not.toMatch(/<b>[0-9]/);
+    expect(html).not.toMatch(/\([0-9]+ فرصة مفتوحة\)/);
   });
 });

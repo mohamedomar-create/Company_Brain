@@ -210,7 +210,7 @@ function List({ d, lang, data, filter, bulk }: {
                         )}
                       </span>
                       <Badges d={d} it={{ ...i, corrected: !!i.supersedes_id }} />
-                      <span className="muted">{name.get(i.author_id) ?? ""}{d.sep}{fmtDate(i.created_at ?? i.observed_at, lang)}</span>
+                      <span className="muted"><bdi dir="auto">{name.get(i.author_id) ?? ""}</bdi>{d.sep}{fmtDate(i.created_at ?? i.observed_at, lang)}</span>
                     </li>
                   );
                 })}
