@@ -482,3 +482,10 @@ html[dir="ltr"] [dir="auto"]:not(input):not(textarea) { text-align: left; }
 .merge-pick, .archived { margin-block: var(--s-2) var(--s-4); }
 .archived .rows .row { opacity: .8; }
 .login-steps { display: grid; gap: var(--s-4); }
+.k-filters { display: grid; gap: var(--s-2); margin-block: var(--s-3) var(--s-2); }
+.k-item-title { font-size: var(--fs-2); color: var(--ink-2); font-weight: var(--w-medium); }
+details.correct > summary { margin-block-end: var(--s-2); }
+details.correct[open] > summary { background: transparent; color: var(--brand-ink); border-color: var(--line); }
+.rows a:not(.btn), .list a:not(.btn) { text-decoration: none; }
+.rows li .grow > a:not(.btn) { color: var(--ink); }
+.rows a:not(.btn):hover, .list a:not(.btn):hover { text-decoration: underline; text-underline-offset: var(--s-1); }

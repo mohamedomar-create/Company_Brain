@@ -45,6 +45,8 @@ test("a title-only correction is impossible: the text is the fact, before/after 
   await page.goto(`/knowledge?q=${encodeURIComponent(marker)}`);
   await page.getByRole("link", { name: /شركة النور/ }).first().click();
   await expect(page.locator('input[name="title"]')).toHaveCount(0);
+  // Phase 4: one "Correct" button opens the before/after editor.
+  await page.getByTestId("correct").locator("summary").click();
   await expect(page.getByTestId("correct-before")).toContainText("يوم الأحد");
   const save = page.getByRole("button", { name: "حفظ التصحيح" });
   await expect(save).toBeDisabled();

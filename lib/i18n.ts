@@ -262,6 +262,12 @@ const ar = {
   kBack: "رجوع للقائمة",
   kActions: { publish: "نشر", verify: "تأكيد", unverify: "إلغاء التأكيد", approve_policy: "اعتماد السياسة", archive: "أرشفة", restore: "استرجاع" },
   kConfirmArchive: "متأكد إنك عايز تأرشف المعلومة دي؟ هتختفي من البحث (الأدمن يقدر يسترجعها).",
+  kf: {
+    kind: "النوع", status: "الحالة", customer: "العميل", all: "الكل",
+    status_: { confirmed: "مؤكدة", unconfirmed: "مش مؤكدة", draft: "مسودة" },
+    none: "مفيش معلومات بالفلترة دي.", clear: "شيل الفلترة", count: "{n} معلومة",
+    correct: "صحح المعلومة", confidence: "الثقة",
+  },
   kq: {
     filters: "فلترة", kind: "النوع", author: "مين سجلها", from: "من يوم", to: "لحد يوم", all: "الكل",
     apply: "فلتر", clear: "شيل الفلترة", showing: "ظاهر {n} من {total}",
@@ -659,6 +665,12 @@ const en: Dict = {
   kBack: "Back to list",
   kActions: { publish: "Publish", verify: "Mark verified", unverify: "Mark unverified", approve_policy: "Approve policy", archive: "Archive", restore: "Restore" },
   kConfirmArchive: "Archive this item? It will disappear from search (an admin can restore it).",
+  kf: {
+    kind: "Type", status: "Status", customer: "Customer", all: "All",
+    status_: { confirmed: "Confirmed", unconfirmed: "Unconfirmed", draft: "Draft" },
+    none: "No notes match these filters.", clear: "Clear filters", count: "{n} notes",
+    correct: "Correct", confidence: "Confidence",
+  },
   kq: {
     filters: "Filter", kind: "Type", author: "Recorded by", from: "From", to: "To", all: "All",
     apply: "Filter", clear: "Clear filters", showing: "Showing {n} of {total}",
