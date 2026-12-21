@@ -217,6 +217,25 @@ Results: unit 190/190, DB 76/76, E2E 23/23 against staging. Migrations `task_reo
 
 **After merge (owner):** approve applying `20261219140000_task_reopen.sql` and `20261219140100_directory_merge.sql` to production. Until `task_reopen` is applied, «تراجع» and «رجعها» do not work; until `directory_merge` is applied, the duplicates list in Settings does not appear.
 
+## Phase 3 — workflow (2026-12-20)
+
+Branch `claude/phase3-workflow-1797763267`. Each change has a test that failed before and passes after. Screenshots (Arabic, staging data; phone 375 px, dashboard 1280 px): `docs/screenshots/phase3/before-*.png` and `after-*.png`.
+
+| Item | What changed | Test |
+|---|---|---|
+| 20 Review queue | Select several and publish/archive; filters by type, author, date; «شبه معلومة منشورة» before publishing | `tests/db/workflow` (bulk, lookalike), `review-queue`, E2E item 20 |
+| 21 Provenance | Who confirmed and when, chat source, used in N answers; 90-day «محتاجة تتأكد تاني» | `tests/db/workflow` (confirmer, note_used), `review-queue`, `brain`, E2E item 21 |
+| 22 Pipeline | جديدة → اتبعت عرض سعر → اتكسبت/خسرناها with totals; tasks linked to their opportunity | `pipeline`, E2E item 22 |
+| 23 Dashboard | Test users out of team figures; «إيه اللي اتغير الأسبوع ده»; product-line counts in Arabic digits | `dashboard-page`, `tests/db/workflow` (week_changes), E2E item 23 and digit scan |
+| 24 Members | Invite says what is wrong (email, name, already a member, invitation open); resend code after 60 s; roles explained | `invite`, E2E item 24 |
+| 25 Directory | Search, archive/restore customers and products, merge any two | `directory`, `directory-actions`, `tests/db/workflow`, E2E item 25 |
+
+Results: unit 204/204, DB 84/84, E2E 29/29 against staging. Migration `20261220120000_phase3_workflow.sql` applied to staging only.
+
+Not done: the login «ابعت الكود تاني» button is covered by code review only — the browser test does not request real codes, to avoid sending email from tests.
+
+**Order for production (owner approval):** apply `20261220120000_phase3_workflow.sql` first, then merge. The migration only adds columns and functions, and the current `main` runs on it unchanged (the before screenshots were taken that way on staging). The new code needs the new columns, so merging first would break the Knowledge, Work and Settings pages until the migration is applied.
+
 ## Known limitations / deferred
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.

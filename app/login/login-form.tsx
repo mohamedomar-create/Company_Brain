@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Dict } from "@/lib/i18n";
+import { fmtNumber } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
 export function LoginForm({ d }: { d: Dict }) {
@@ -11,6 +12,28 @@ export function LoginForm({ d }: { d: Dict }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Item 24: a new code can be requested again after a short wait (the email provider limits how often).
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  async function request() {
+    return supabaseBrowser().auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
+  }
+
+  async function resend() {
+    if (wait > 0 || busy) return;
+    setBusy(true); setError(null); setNotice(null);
+    const { error } = await request();
+    setBusy(false);
+    if (error) return setError(/rate|seconds|too many/i.test(error.message) ? d.loginResendIn.replace("{n}", fmtNumber(60, d.lang)) : d.loginGenericError);
+    setNotice(d.loginResent);
+    setWait(60);
+  }
 
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
@@ -18,11 +41,9 @@ export function LoginForm({ d }: { d: Dict }) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError(d.loginBadEmail);
     setBusy(true); setError(null);
     // Invite-only: the database refuses to create accounts for emails without an invitation.
-    const { error } = await supabaseBrowser().auth.signInWithOtp({
-      email: email.trim().toLowerCase(), options: { shouldCreateUser: true },
-    });
+    const { error } = await request();
     setBusy(false);
-    if (!error) return setStep("code");
+    if (!error) { setWait(60); return setStep("code"); }
     setError(/database error|not_invited|signups not allowed/i.test(error.message) ? d.loginNotInvited : d.loginGenericError);
   }
 
@@ -61,8 +82,12 @@ export function LoginForm({ d }: { d: Dict }) {
           pattern="[0-9]{6,10}" value={code} onChange={(e) => setCode(e.target.value)} />
       </label>
       {error && <p className="error" role="alert">{error}</p>}
+      {notice && !error && <p role="status" data-testid="resent">{notice}</p>}
       <button className="btn" disabled={busy}>{d.loginVerify}</button>
-      <button type="button" className="btn ghost" onClick={() => { setStep("email"); setCode(""); setError(null); }}>
+      <button type="button" className="btn ghost" onClick={resend} disabled={busy || wait > 0} data-testid="resend">
+        {wait > 0 ? d.loginResendIn.replace("{n}", fmtNumber(wait, d.lang)) : d.loginResend}
+      </button>
+      <button type="button" className="btn ghost" onClick={() => { setStep("email"); setCode(""); setError(null); setNotice(null); }}>
         {d.loginChangeEmail}
       </button>
     </form>

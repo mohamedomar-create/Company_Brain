@@ -8,6 +8,7 @@ const people = [
   { user_id: "u0", display_name: "Mohamed Omar", department: null, active: true },
   { user_id: "u1", display_name: "منى عادل", department: "sales", active: true },
   { user_id: "u2", display_name: "عمرو سمير", department: "sales", active: true },
+  { user_id: "u9", display_name: "E2E Employee A", department: "sales", active: true, is_test: true },
 ];
 const opp = (id: string, account: string, stage: string, extra: Record<string, unknown> = {}) => ({
   id, description: "أجهزة تنفس صناعي", quantity: 4, value: null, currency: null, stage, version: 1, owner_id: "u1",
@@ -16,7 +17,15 @@ const opp = (id: string, account: string, stage: string, extra: Record<string, u
   account: { name: account === "a1" ? "مستشفى الحياة" : "مستشفى النيل" }, product: { name: "جهاز تنفس صناعي" }, ...extra,
 });
 const { sb } = fakeSb(
-  { pipeline_summary: () => [{ stage: "quotation", currency: "EGP", opportunities: 2, with_value: 1, total_value: 1250000 }] },
+  {
+    pipeline_summary: () => [{ stage: "quotation", currency: "EGP", opportunities: 2, with_value: 1, total_value: 1250000 }],
+    week_changes: () => [
+      { at: `${day(-1)}T10:00:00Z`, actor_name: "منى عادل", entity: "opportunity", entity_id: "o1", action: "stage_changed",
+        label: "مستشفى الحياة — أجهزة تنفس صناعي", detail: { from: "qualified", to: "quotation" } },
+      { at: `${day(-2)}T10:00:00Z`, actor_name: "Mohamed Omar", entity: "knowledge_item", entity_id: "k2", action: "verify",
+        label: "سياسة الخصم", detail: {} },
+    ],
+  },
   {
     memberships: people,
     tasks: [
@@ -69,5 +78,14 @@ describe("dashboard page", () => {
     expect(html).toMatch(/١ مهمة متأخرة/);
     expect(html).toContain('id="lines"');
     expect(html).toContain("BIPAP");                 // briefing
+    // Item 23: what changed this week, and test accounts nowhere in the team table or report.
+    expect(html).toContain('data-testid="week-changes"');
+    expect(html).toContain("اتنقلت لـ عرض سعر");
+    expect(html).toContain("سياسة الخصم");
+    expect(html).not.toContain("E2E Employee A");
+    // Item 9: product-line cards and the briefing's top line count in Arabic digits, never Latin ones.
+    const lines = html.slice(html.indexOf('id="lines"'));
+    for (const card of lines.split('data-testid="product-line"').slice(1)) expect(card.slice(0, 1500)).not.toMatch(/<b>[0-9]/);
+    expect(html).not.toMatch(/\([0-9]+ فرصة مفتوحة\)/);
   });
 });

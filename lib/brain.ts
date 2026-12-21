@@ -132,6 +132,12 @@ export async function handleMessage(
   sb: SupabaseClient, ctx: Ctx, messageId: string, text: string, choice?: { pendingId: string; value: string },
 ): Promise<BrainOutput> {
   const out = await reply(sb, ctx, messageId, text, choice);
+  // Item 21: every note an answer rests on counts one use (shown on the note's page).
+  const used = (out.meta.cards ?? []).filter((c) => c.type === "knowledge_source").map((c) => (c as { id: string }).id);
+  if (used.length) {
+    const { error } = await sb.rpc("note_used", { p_ids: used.slice(0, 10) });
+    if (error) console.error("note_used failed", error.message);
+  }
   return { ...out, content: localDigits(out.content, ctx.uiLang) };
 }
 

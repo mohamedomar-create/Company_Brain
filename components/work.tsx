@@ -3,8 +3,9 @@ import { IconCheck } from "@/components/icons";
 import { cairoToday } from "@/lib/domain/dates";
 import { stageMoves, taskActions, type Stage, type TaskStatus } from "@/lib/domain/work";
 import { formMsgs, type Dict } from "@/lib/i18n";
-import { moveStage, taskAction, updateOpportunity } from "@/app/(app)/work/actions";
-import { fmtDate, fmtMoney as money, localDigits } from "@/lib/format";
+import { createTask, moveStage, taskAction, updateOpportunity } from "@/app/(app)/work/actions";
+import { pipeline } from "@/lib/work/pipeline";
+import { fmtDate, fmtMoney as money, fmtNumber, localDigits } from "@/lib/format";
 import { AppForm } from "@/components/app-form";
 import { UndoToast } from "@/components/undo-toast";
 
@@ -41,7 +42,9 @@ export function initial(name: string) {
   return (core || name).slice(0, 1);
 }
 
-export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: Dict; v: Viewer; people: People; back?: string }) {
+export function TaskItem({ t, d, v, people, back = "/work", opp }: {
+  t: TaskRow; d: Dict; v: Viewer; people: People; back?: string; opp?: { id: string; label: string };
+}) {
   const today = cairoToday();
   const viewer = { isAssignee: t.assignee_id === v.userId, isCreator: t.creator_id === v.userId, canManage: canManage(v, t.assignee_id, people) };
   const actions = taskActions(t.status, viewer);
@@ -71,6 +74,7 @@ export function TaskItem({ t, d, v, people, back = "/work" }: { t: TaskRow; d: D
         {t.status !== "open" && <span className={`badge ${t.status === "pending_ack" ? "attention" : "nile"}`}>{d.w.taskStatus[t.status]}</span>}
         {t.assignee_id !== v.userId && <span>{people.get(t.assignee_id)?.name ?? "—"}</span>}
         {t.creator_id !== t.assignee_id && t.assignee_id === v.userId && <span>{d.w.assignedBy} {people.get(t.creator_id)?.name ?? "—"}</span>}
+        {opp && <a href={`/work?tab=opps#opp-${opp.id}`} data-testid="task-opp">💼 <bdi dir="auto">{localDigits(opp.label, d.lang)}</bdi></a>}
       </span>
       <div className="row-actions">
         {actions.includes("acknowledge") && (
@@ -130,8 +134,8 @@ export function DoneItem({ t, d, back = "/work" }: { t: TaskRow; d: Dict; back?:
   );
 }
 
-export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }: {
-  o: OppRow; d: Dict; v: Viewer; people: People; back?: string; showUpdated?: boolean;
+export function OppItem({ o, d, v, people, back = "/work", showUpdated = false, tasks }: {
+  o: OppRow; d: Dict; v: Viewer; people: People; back?: string; showUpdated?: boolean; tasks?: TaskRow[];
 }) {
   const editable = canManage(v, o.owner_id, people) && o.stage !== "won" && o.stage !== "lost";
   const name = o.account?.name ?? "—";
@@ -143,12 +147,12 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
     </>
   );
   return (
-    <li className="item" data-testid="opp">
+    <li className="item" data-testid="opp" id={`opp-${o.id}`}>
       <span className="lead" aria-hidden>{initial(name)}</span>
       <span className="title">{name} <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span></span>
       <span className="meta">
         <span style={{ color: "var(--ink)" }} dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
-        {o.quantity != null && <span>{d.w.quantity} {o.quantity}</span>}
+        {o.quantity != null && <span>{d.w.quantity} {fmtNumber(o.quantity, d.lang)}</span>}
         <span>{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
         {o.owner_id !== v.userId && <span>{people.get(o.owner_id)?.name ?? "—"}</span>}
       </span>
@@ -159,6 +163,14 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
           </span>
         )}
         {showUpdated && <span className="muted">{d.w.lastUpdate}: {fmtDay(o.updated_at.slice(0, 10), d)}</span>}
+        {tasks && tasks.length > 0 && (
+          <ul className="opp-tasks" data-testid="opp-tasks" aria-label={d.w.oppTasks}>
+            {tasks.map((x) => (
+              <li key={x.id}>✅ <bdi dir="auto">{localDigits(x.title, d.lang)}</bdi>
+                {x.due_on && <span className="muted">{d.sep}{fmtDay(x.due_on, d)}</span>}</li>
+            ))}
+          </ul>
+        )}
         {editable && (
           <details className="more">
             <summary>{d.ui.more}</summary>
@@ -177,6 +189,15 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false }
                 <label>{d.w.reason}<input className="input" name="reason" maxLength={500} dir="auto" /></label>
                 <div><ConfirmButton className="btn small" label={d.w.move} confirmText={d.w.confirmClose}
                   onlyIf={{ field: "stage", values: ["won", "lost"] }} cancelLabel={d.ui.confirmNo} /></div>
+              </AppForm>
+              <AppForm action={createTask} className="inline-form" msgs={formMsgs(d)} testId="opp-task-form">
+                <input type="hidden" name="key" value={crypto.randomUUID()} />
+                <input type="hidden" name="opportunity" value={o.id} />
+                <input type="hidden" name="assignee" value="" />
+                <input type="hidden" name="back" value={back} />
+                <input className="input" name="title" required maxLength={300} placeholder={d.w.addOppTask} aria-label={d.w.addOppTask} dir="auto" />
+                <input className="input" type="date" dir="ltr" name="due" aria-label={d.w.due} />
+                <button className="btn ghost small">{d.w.create}</button>
               </AppForm>
               <AppForm action={updateOpportunity} className="form-grid" msgs={formMsgs(d)}>
                 {hidden}
@@ -219,4 +240,34 @@ export function Flash({ d, sp, back = "/work" }: { d: Dict; sp: Record<string, s
   }
   if (ok === "created" || ok === "duplicate" || ok === "updated" || ok === "reopened") return <p className="flash" role="status">{d.w[ok]}</p>;
   return null;
+}
+
+
+/** Item 22: new → quoted → won/lost at a glance, with the value of each column and each deal's next step. */
+export function PipelineBoard({ d, opps }: { d: Dict; opps: OppRow[] }) {
+  const b = d.w.board;
+  return (
+    <section className="board" aria-label={b.title} data-testid="pipeline">
+      {pipeline(opps).map((c) => (
+        <div key={c.bucket} className={`board-col ${c.bucket}`} data-testid={`col-${c.bucket}`}>
+          <h3>{b[c.bucket]} <span className="count">{fmtNumber(c.items.length, d.lang)}</span></h3>
+          <p className="board-total">
+            {Object.entries(c.totals).map(([cur, v]) => fmtMoney(v, cur, d)).join(d.sep) || (c.items.length ? "" : b.empty)}
+            {c.unpriced > 0 && <span className="muted">{Object.keys(c.totals).length ? d.sep : ""}{b.unpriced.replace("{n}", fmtNumber(c.unpriced, d.lang))}</span>}
+          </p>
+          <ul>
+            {c.items.map((o) => (
+              <li key={o.id}>
+                <a href={`#opp-${o.id}`}><b>{o.account?.name ?? "—"}</b></a>
+                <span dir="auto">{localDigits(o.description, d.lang)}</span>
+                {o.value != null && o.currency && <span>{fmtMoney(o.value, o.currency, d)}</span>}
+                {o.next_action && <span className="muted">{b.next}: <bdi dir="auto">{localDigits(o.next_action, d.lang)}</bdi>
+                  {o.next_action_date && <>{d.sep}{fmtDay(o.next_action_date, d)}</>}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
 }

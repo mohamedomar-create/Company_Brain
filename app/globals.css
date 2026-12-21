@@ -365,3 +365,42 @@ details > summary::-webkit-details-marker { display: none; }
    like everything else, even when it starts with Latin letters ("ZZ QA مهمة"): item 15. */
 html[dir="rtl"] [dir="auto"]:not(input):not(textarea) { text-align: right; }
 html[dir="ltr"] [dir="auto"]:not(input):not(textarea) { text-align: left; }
+
+/* Phase 3: review queue (item 20) and note provenance (item 21) */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px 4px; }
+.select-all { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; margin-inline-end: auto; }
+.rows input[type="checkbox"], .select-all input { inline-size: 18px; block-size: 18px; accent-color: var(--nile); }
+.lookalike { font-size: 0.85rem; color: var(--saffron); }
+.filters > summary { cursor: pointer; color: var(--ink-2); margin-block-end: 8px; }
+.provenance { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin-block: 12px; font-size: 0.92rem; }
+.provenance dt { color: var(--ink-2); }
+.provenance dd { margin: 0; }
+.provenance q { quotes: "«" "»"; color: var(--ink-2); }
+
+/* Phase 3: pipeline board (item 22) */
+.board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 10px; overflow-x: auto;
+  padding-block-end: 6px; margin-block-end: 12px; scroll-snap-type: inline mandatory; }
+.board-col { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--r-control); padding: 10px;
+  scroll-snap-align: start; min-inline-size: 0; }
+.board-col h3 { margin: 0 0 2px; font-size: 0.95rem; }
+.board-col.won h3 { color: var(--leaf); }
+.board-col.lost h3 { color: var(--ink-2); }
+.board-total { margin: 0 0 8px; font-weight: 600; font-size: 0.9rem; }
+.board-col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.board-col li { background: var(--surface); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; font-size: 0.88rem; }
+.board-col li a { color: var(--ink); text-decoration: none; }
+.board-hint { margin-block: -6px 12px; font-size: 0.85rem; }
+@media (max-width: 720px) { .board { grid-template-columns: repeat(4, 78%); } }
+.opp-tasks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 0.88rem; display: grid; gap: 2px; inline-size: 100%; }
+[data-testid="task-opp"] { color: var(--nile); text-decoration: none; }
+.hint { display: block; font-size: 0.85rem; color: var(--ink-2); margin-block-start: 4px; font-weight: 400; }
+.roles-help > summary { cursor: pointer; color: var(--ink-2); margin-block-end: 6px; }
+.roles-help dl { margin: 0 0 10px; display: grid; gap: 6px; }
+.roles-help dt { font-weight: 600; }
+.roles-help dd { margin: 0; color: var(--ink-2); font-size: 0.9rem; }
+
+/* Item 25: directory search, merge-two picker, archived list */
+.dir-search { gap: .5rem; margin-block: .75rem 1rem; }
+.merge-pick, .archived { margin-block: .5rem 1rem; }
+.merge-pick > summary, .archived > summary { cursor: pointer; color: var(--ink-2); }
+.archived .rows .row { opacity: .8; }

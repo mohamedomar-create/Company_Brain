@@ -8,7 +8,7 @@ import { AppForm } from "@/components/app-form";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { IconPlus } from "@/components/icons";
 import {
-  DoneItem, Flash, OPP_COLS, OppItem, TASK_COLS, TaskItem, canManage, type OppRow, type People, type TaskRow, type Viewer,
+  DoneItem, Flash, OPP_COLS, OppItem, PipelineBoard, TASK_COLS, TaskItem, canManage, type OppRow, type People, type TaskRow, type Viewer,
 } from "@/components/work";
 import { createOpportunity, createTask } from "./actions";
 import { fmtNumber } from "@/lib/format";
@@ -26,21 +26,43 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const today = cairoToday();
 
   const weekAgo = `${addDays(today, -7)}T00:00:00Z`;
-  const [tasksQ, oppsQ, peopleQ, accountsQ, productsQ, doneQ] = await Promise.all([
+  const closedSince = `${addDays(today, -90)}T00:00:00Z`;
+  const [tasksQ, oppsQ, peopleQ, accountsQ, productsQ, doneQ, closedQ] = await Promise.all([
     sb.from("tasks").select(TASK_COLS).eq("assignee_id", member.userId).in("status", ["pending_ack", "open", "in_progress"])
       .order("due_on", { ascending: true, nullsFirst: false }).limit(200),
     sb.from("opportunities").select(OPP_COLS).eq("owner_id", member.userId).not("stage", "in", "(won,lost)")
       .order("updated_at", { ascending: false }).limit(100),
     sb.from("memberships").select("user_id, display_name, department, active").order("display_name"),
-    tab === "opps" ? sb.from("accounts").select("id, name").order("name").limit(500) : Promise.resolve({ data: [] }),
+    tab === "opps" ? sb.from("accounts").select("id, name").eq("active", true).order("name").limit(500) : Promise.resolve({ data: [] }),
     tab === "opps" ? sb.from("products").select("id, name").eq("active", true).order("name").limit(500) : Promise.resolve({ data: [] }),
     // «خلصت»: what I finished this week (item 13).
     sb.from("tasks").select(TASK_COLS).eq("assignee_id", member.userId).eq("status", "done").gte("done_at", weekAgo)
       .order("done_at", { ascending: false }).limit(20),
+    // Item 22: the board also shows what I won or lost in the last 90 days.
+    tab === "opps"
+      ? sb.from("opportunities").select(OPP_COLS).eq("owner_id", member.userId).in("stage", ["won", "lost"])
+        .gte("closed_at", closedSince).order("closed_at", { ascending: false }).limit(50)
+      : Promise.resolve({ data: [] }),
   ]);
   const done = (doneQ.data ?? []) as TaskRow[];
   const tasks = (tasksQ.data ?? []) as TaskRow[];
   const opps = (oppsQ.data ?? []) as unknown as OppRow[];
+  const closed = (closedQ.data ?? []) as unknown as OppRow[];
+  // Item 22: tasks and their deal, both ways — each task names its deal; each deal lists its open tasks.
+  const taskOppIds = [...new Set(tasks.map((x) => x.opportunity_id).filter((x): x is string => !!x))];
+  const [taskOppsQ, oppTasksQ] = await Promise.all([
+    taskOppIds.length
+      ? sb.from("opportunities").select("id, description, account:accounts(name)").in("id", taskOppIds)
+      : Promise.resolve({ data: [] }),
+    tab === "opps" && opps.length
+      ? sb.from("tasks").select(TASK_COLS).in("opportunity_id", opps.map((o) => o.id))
+        .in("status", ["pending_ack", "open", "in_progress"]).order("due_on", { ascending: true, nullsFirst: false }).limit(300)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const oppLabel = new Map(((taskOppsQ.data ?? []) as unknown as { id: string; description: string; account: { name: string } | null }[])
+    .map((o) => [o.id, { id: o.id, label: `${o.account?.name ?? "—"} — ${o.description}` }]));
+  const tasksByOpp = new Map<string, TaskRow[]>();
+  for (const x of (oppTasksQ.data ?? []) as TaskRow[]) tasksByOpp.set(x.opportunity_id!, [...(tasksByOpp.get(x.opportunity_id!) ?? []), x]);
   const people: People = new Map((peopleQ.data ?? []).map((p) => [p.user_id, { name: p.display_name, department: p.department }]));
   const me = (peopleQ.data ?? []).find((p) => p.user_id === member.userId);
   const v: Viewer = { userId: member.userId, role: member.role, department: me?.department ?? null };
@@ -83,7 +105,8 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
             {groups.filter((g) => g.list.length).map((g) => (
               <div key={g.label}>
                 <h3 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h3>
-                <ul className="list">{g.list.map((x) => <TaskItem key={x.id} t={x} d={d} v={v} people={people} />)}</ul>
+                <ul className="list">{g.list.map((x) => <TaskItem key={x.id} t={x} d={d} v={v} people={people}
+                  opp={x.opportunity_id ? oppLabel.get(x.opportunity_id) : undefined} />)}</ul>
               </div>
             ))}
             {done.length > 0 && (
@@ -96,8 +119,11 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           </section>
         ) : (
           <section className="sheet" id="opps">
+            {opps.length + closed.length > 0 && <PipelineBoard d={d} opps={[...opps, ...closed]} />}
+            {closed.length > 0 && <p className="muted board-hint">{d.w.board.closedHint}</p>}
             {opps.length === 0 ? <div className="empty-state"><p>{d.ui.emptyOpps}</p></div> : (
-              <ul className="list">{opps.map((o) => <OppItem key={o.id} o={o} d={d} v={v} people={people} back="/work?tab=opps" />)}</ul>
+              <ul className="list">{opps.map((o) => <OppItem key={o.id} o={o} d={d} v={v} people={people} back="/work?tab=opps"
+                tasks={tasksByOpp.get(o.id)} />)}</ul>
             )}
             <AddOpp d={d} accounts={accountsQ.data ?? []} products={productsQ.data ?? []} />
           </section>
