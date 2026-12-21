@@ -20,6 +20,8 @@ import {
 import { createTask } from "../work/actions";
 import { reviewKnowledge } from "../knowledge/actions";
 import { loadReviewQueue } from "@/lib/knowledge/review";
+import { needsYou } from "@/lib/dashboard/needs";
+import { KnowledgeUndo } from "@/components/knowledge-undo";
 import { fmtDate, fmtNumber, localDigits } from "@/lib/format";
 
 type PipelineRow = { stage: string; currency: string | null; opportunities: number; with_value: number; total_value: number | null };
@@ -88,6 +90,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const maxWeek = Math.max(1, ...weeks.map((w) => w.count));
   const kinds = Object.entries(notes.reduce<Record<string, number>>((acc, n) => ({ ...acc, [n.kind]: (acc[n.kind] ?? 0) + 1 }), {}))
     .sort((a, b) => b[1] - a[1]);
+  const mine = tasks.filter((x) => x.assignee_id === member.userId);
+  const needs = needsYou({
+    overdue: f.overdue.length, review: f.drafts.length, stale: f.stale.length, isAdmin,
+    mineToday: mine.filter((x) => ["open", "in_progress"].includes(x.status) && x.due_on === today).length,
+    pendingAck: mine.filter((x) => x.status === "pending_ack").length,
+  });
   const decisions = f.overdue.length + f.stale.length + (isAdmin ? f.drafts.length : 0);
   const assignable = team.filter((p) => p.active && p.user_id !== member.userId);
 
@@ -102,8 +110,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               ? <a key={i} href={s.href} className={s.hot ? "hot" : undefined}>{s.text}</a>
               : <span key={i}>{s.text}</span>)}
           </p>
+          {needs.length > 0 ? (
+            <ul className="needs" aria-label={d.dash.needsTitle} data-testid="needs">
+              {needs.map((n) => (
+                <li key={n.key}>
+                  <a href={n.href}><b>{fmtNumber(n.count, d.lang)}</b><span>{d.dash.needs[n.key]}</span>
+                    <span className="arrow flip" aria-hidden>→</span></a>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="hello mt" data-testid="needs-clear">{d.dash.allClear}</p>}
         </section>
         <Flash d={d} sp={sp} back="/dashboard" />
+        <KnowledgeUndo d={d} sp={sp} back="/dashboard#decide" />
 
         <div className="grid-2">
           <section className="sheet" id="decide">

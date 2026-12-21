@@ -76,6 +76,11 @@ const ar = {
     lineNote: "معلومة",
     lineOpp: "فرصة",
     lineDone: "خلّص",
+    needs: {
+      overdue: "مهام متأخرة على الفريق", pendingAck: "مهام مستنية تأكيد استلامك", mineToday: "مهامك النهارده",
+      review: "معلومات مستنية مراجعتك", stale: "فرص واقفة محتاجة متابعة",
+    },
+    needsTitle: "محتاجينك في:", allClear: "مفيش حاجة مستنياك دلوقتي.",
     morning: "صباح الخير يا {name}.",
     evening: "مساء الخير يا {name}.",
     decide: "محتاج قرارك",
@@ -127,6 +132,7 @@ const ar = {
     taskStatus: { pending_ack: "مستنية تأكيد", open: "مفتوحة", in_progress: "شغال عليها", done: "خلصت", cancelled: "اتلغت" },
     taskActions: { acknowledge: "تأكيد الاستلام", start: "ابدأ", complete: "خلصت", cancel: "إلغاء", reschedule: "تغيير الميعاد" },
     completeNote: "ملاحظة (اختياري)",
+    tomorrow: "بكرة",
     confirmCancel: "متأكد إنك عايز تلغي المهمة دي؟",
     stage: { identified: "فرصة جديدة", qualified: "مؤهلة", quotation: "عرض سعر", negotiation: "تفاوض", won: "اتكسبت", lost: "خسرناها" },
     moveTo: "نقل لـ",
@@ -262,6 +268,10 @@ const ar = {
   kBack: "رجوع للقائمة",
   kActions: { publish: "نشر", verify: "تأكيد", unverify: "إلغاء التأكيد", approve_policy: "اعتماد السياسة", archive: "أرشفة", restore: "استرجاع" },
   kConfirmArchive: "متأكد إنك عايز تأرشف المعلومة دي؟ هتختفي من البحث (الأدمن يقدر يسترجعها).",
+  kUndo: {
+    publish: "اتنشرت.", archive: "اتأرشفت.", publishN: "اتنشر {n}.", archiveN: "اتأرشف {n}.",
+    undone: "رجعت زي ما كانت.", notUndone: "مقدرناش نرجعها: اتغيرت أو عدى وقت التراجع.", undo: "تراجع",
+  },
   kf: {
     kind: "النوع", status: "الحالة", customer: "العميل", all: "الكل",
     status_: { confirmed: "مؤكدة", unconfirmed: "مش مؤكدة", draft: "مسودة" },
@@ -479,6 +489,11 @@ const en: Dict = {
     lineNote: "Note",
     lineOpp: "Opportunity",
     lineDone: "Done",
+    needs: {
+      overdue: "Team tasks overdue", pendingAck: "Tasks waiting for you to accept", mineToday: "Your tasks today",
+      review: "Notes waiting for your review", stale: "Stalled opportunities to follow up",
+    },
+    needsTitle: "Needs you:", allClear: "Nothing is waiting for you right now.",
     morning: "Good morning, {name}.",
     evening: "Good evening, {name}.",
     decide: "Needs your decision",
@@ -530,6 +545,7 @@ const en: Dict = {
     taskStatus: { pending_ack: "Waiting for acknowledgment", open: "Open", in_progress: "In progress", done: "Done", cancelled: "Cancelled" },
     taskActions: { acknowledge: "Acknowledge", start: "Start", complete: "Done", cancel: "Cancel", reschedule: "Reschedule" },
     completeNote: "Note (optional)",
+    tomorrow: "Tomorrow",
     confirmCancel: "Cancel this task?",
     stage: { identified: "Identified", qualified: "Qualified", quotation: "Quotation", negotiation: "Negotiation", won: "Won", lost: "Lost" },
     moveTo: "Move to",
@@ -665,6 +681,10 @@ const en: Dict = {
   kBack: "Back to list",
   kActions: { publish: "Publish", verify: "Mark verified", unverify: "Mark unverified", approve_policy: "Approve policy", archive: "Archive", restore: "Restore" },
   kConfirmArchive: "Archive this item? It will disappear from search (an admin can restore it).",
+  kUndo: {
+    publish: "Published.", archive: "Archived.", publishN: "{n} published.", archiveN: "{n} archived.",
+    undone: "Back as it was.", notUndone: "Couldn't take it back: it changed or the undo time passed.", undo: "Undo",
+  },
   kf: {
     kind: "Type", status: "Status", customer: "Customer", all: "All",
     status_: { confirmed: "Confirmed", unconfirmed: "Unconfirmed", draft: "Draft" },

@@ -73,13 +73,14 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const active = tasks.filter((x) => x.status !== "pending_ack");
   const groups: { label: string; tone: string; list: TaskRow[] }[] = [
     { label: d.w.pendingAck, tone: "today", list: pending },
-    { label: d.w.overdue, tone: "overdue", list: active.filter((x) => x.due_on && x.due_on < today) },
+    // Phase 4 order: Today, Overdue, Upcoming, (no date), Done.
     { label: d.w.today, tone: "today", list: active.filter((x) => x.due_on === today) },
+    { label: d.w.overdue, tone: "overdue", list: active.filter((x) => x.due_on && x.due_on < today) },
     { label: d.w.upcoming, tone: "", list: active.filter((x) => x.due_on && x.due_on > today) },
     { label: d.w.unscheduled, tone: "", list: active.filter((x) => !x.due_on) },
   ];
-  const overdue = groups[1].list.length;
-  const dueToday = groups[2].list.length;
+  const dueToday = groups[1].list.length;
+  const overdue = groups[2].list.length;
   const fill = (s: string, n: number) => s.replace("{n}", fmtNumber(n, d.lang));
   const lead = tab === "opps" ? fill(d.ui.oppsLead, opps.length)
     : overdue ? fill(d.ui.overdueLead, overdue) : dueToday ? fill(d.ui.todayLead, dueToday) : d.ui.allClear;

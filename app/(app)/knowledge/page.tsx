@@ -8,8 +8,8 @@ import { filterReview, loadReviewQueue, needsRecheck, recheckCutoff, type Review
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit } from "@/lib/knowledge/types";
 import { currentMember, supabaseServer, type Member } from "@/lib/supabase/server";
-import { ConfirmButton } from "@/components/confirm-button";
 import { IconEdit } from "@/components/icons";
+import { KnowledgeUndo } from "@/components/knowledge-undo";
 import { CorrectForm } from "./correct-form";
 import { reviewBulk, reviewKnowledge, type KnowledgeError } from "./actions";
 import { SelectAll } from "@/components/select-all";
@@ -42,7 +42,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   const filter: ReviewFilter = { kind: one(sp.rk), author: one(sp.ra), from: day(one(sp.rf)), to: day(one(sp.rt)) };
   const listFilter = parseListFilter({ kind: one(sp.kind), st: one(sp.st), c: one(sp.c) });
   const list = showItem ? null : await loadList(sb, member, q, filter);
-  const bulk = { state: one(sp.bulk), n: Number(one(sp.n) ?? 0), skip: (one(sp.skip) ?? "").split(",").filter(Boolean) };
+  const bulk = { state: one(sp.bulk), n: Number(one(sp.n) ?? 0), skip: (one(sp.skip) ?? "").split(",").filter(Boolean), undo: !!one(sp.undo) };
 
   return (
     <main className="page"><div className="page-inner">
@@ -52,6 +52,7 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
         <input id="kq" className="input" name="q" defaultValue={one(sp.q)} placeholder={d.kSearch} maxLength={500} dir="auto" />
         <button className="btn">{d.kSearchBtn}</button>
       </Form>
+      <KnowledgeUndo d={d} sp={sp} back={showItem ? `/knowledge?item=${itemId}` : "/knowledge#review"} />
       {showItem
         ? <Detail sb={sb} d={d} lang={lang} member={member} id={itemId!} error={one(sp.error) as KnowledgeError | undefined} />
         : <List d={d} lang={lang} data={list!} filter={filter} bulk={bulk} listFilter={listFilter} q={q} />}
@@ -134,7 +135,7 @@ function Row({ d, lang, it, recheck }: {
 }
 
 function List({ d, lang, data, filter, bulk, listFilter, q }: {
-  d: Dict; lang: string; data: ListData; filter: ReviewFilter; bulk: { state?: string; n: number; skip: string[] };
+  d: Dict; lang: string; data: ListData; filter: ReviewFilter; bulk: { state?: string; n: number; skip: string[]; undo: boolean };
   listFilter: ListFilter; q?: string;
 }) {
   if (data.hits) {
@@ -215,7 +216,7 @@ function List({ d, lang, data, filter, bulk, listFilter, q }: {
               <div className="bulk-bar">
                 <SelectAll label={kq.selectAll} />
                 <button className="btn small" name="action" value="publish">{kq.bulkPublish}</button>
-                <ConfirmButton label={kq.bulkArchive} confirmText={kq.bulkConfirmArchive} name="action" value="archive" cancelLabel={d.ui.confirmNo} />
+                <button className="btn ghost danger small" name="action" value="archive">{kq.bulkArchive}</button>
               </div>
               <ul className="rows">
                 {review.map((i) => {
@@ -373,7 +374,7 @@ async function Detail({ sb, d, lang, member, id, error }: {
               <form key={a} action={reviewKnowledge}>
                 <input type="hidden" name="id" value={item.id} />
                 {a === "archive"
-                  ? <ConfirmButton label={d.kActions.archive} confirmText={d.kConfirmArchive} name="action" value={a} cancelLabel={d.ui.confirmNo} />
+                  ? <button className="btn ghost danger small" name="action" value={a}>{d.kActions.archive}</button>
                   : <button className="btn small" name="action" value={a}>
                     {a === "verify" && item.verification === "verified" ? kq.reconfirm : d.kActions[a]}</button>}
               </form>

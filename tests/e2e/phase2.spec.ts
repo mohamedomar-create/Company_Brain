@@ -83,7 +83,7 @@ test("items 11–12: the app's own errors name the field; no browser bubbles", a
   await expect(page.getByTestId("task").filter({ hasText: title })).toContainText("١٥ يناير");
 });
 
-test("item 12: archiving asks in the app's own dialog, and «لأ، رجوع» keeps the note", async ({ page }) => {
+test("item 12 (Phase 4): archiving is reversible from a 5-second Undo, never a browser dialog", async ({ page }) => {
   await login(page.request, ADMIN_A);
   let nativeDialog = false;
   page.on("dialog", (d) => { nativeDialog = true; void d.dismiss(); });
@@ -93,13 +93,13 @@ test("item 12: archiving asks in the app's own dialog, and «لأ، رجوع» k
   await expect(page.getByTestId("msg-brain").filter({ hasText: marker })).toBeVisible();
   await page.goto(`/knowledge?q=${encodeURIComponent(marker)}`);
   await page.getByRole("link", { name: /مخزن العبور/ }).first().click();
-  await page.getByTestId("confirm-open").first().click();
-  const dialog = page.getByTestId("confirm-dialog").first();
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("تأرشف");
-  await dialog.getByTestId("confirm-no").click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("heading", { level: 2, name: /مخزن العبور/ })).toBeVisible();
+  await page.getByTestId("knowledge-actions").getByRole("button", { name: "أرشفة" }).click();
+  const toast = page.getByTestId("undo-toast");
+  await expect(toast).toContainText("اتأرشفت");
+  await toast.getByTestId("undo").click();
+  await expect(page.getByTestId("undone")).toContainText("رجعت زي ما كانت");
+  await expect(page.getByRole("heading", { level: 1, name: /مخزن العبور/ })).toBeVisible();
+  await expect(page.getByTestId("knowledge-actions").getByRole("button", { name: "أرشفة" })).toBeVisible();
   expect(nativeDialog).toBe(false);
   // Item 17: the back arrow points right in Arabic.
   await expect(page.getByTestId("back-link")).toContainText("→");

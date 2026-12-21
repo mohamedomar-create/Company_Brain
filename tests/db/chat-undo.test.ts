@@ -70,3 +70,43 @@ describe("undo_chat_item", () => {
     expect(await read(s.empA, "select id from public.tasks where id = $1", [mine.id])).toHaveLength(1);
   });
 });
+
+describe("undo_review: 5-second undo after publish / archive", () => {
+  async function draft(uid: string) {
+    const p = await as<{ message_id: string }>(uid, "post_message", [`w-${randomUUID()}`, "سجل معلومة: x"]);
+    return as<{ id: string }>(uid, "save_knowledge_draft", [p.message_id, "x", `ملاحظة ${randomUUID().slice(0, 6)}`, "observation"]);
+  }
+  const state = async (id: string) =>
+    (await db.query("select status, visibility from public.knowledge_items where id = $1", [id])).rows[0];
+
+  it("takes back a publish exactly (status and who can see it)", async () => {
+    const n = await draft(s.empA);
+    const before = await state(n.id);
+    await as(s.adminA, "review_knowledge", [n.id, "publish"]);
+    expect((await state(n.id)).status).toBe("published");
+    expect(await as<number>(s.adminA, "undo_review", [[n.id]])).toBe(1);
+    expect(await state(n.id)).toEqual(before);
+  });
+
+  it("takes back a bulk archive, but not someone else's action, an old one, or after a later change", async () => {
+    const a = await draft(s.empA); const b = await draft(s.empA);
+    await as(s.adminA, "review_bulk", [[a.id, b.id], "archive"]);
+    expect(await as<number>(s.empA, "undo_review", [[a.id, b.id]])).toBe(0); // not their action
+    expect(await as<number>(s.adminA, "undo_review", [[a.id, b.id]])).toBe(2);
+    expect((await state(a.id)).status).toBe("draft");
+    expect(await as<number>(s.adminA, "undo_review", [[a.id]])).toBe(0); // nothing left to undo
+
+    const c = await draft(s.empA);
+    await as(s.adminA, "review_knowledge", [c.id, "publish"]);
+    await as(s.adminA, "review_knowledge", [c.id, "verify"]);
+    expect(await as<number>(s.adminA, "undo_review", [[c.id]])).toBe(0); // confirmed since
+
+    const d = await draft(s.empA);
+    await as(s.adminA, "review_knowledge", [d.id, "publish"]);
+    // Events are append-only; age this one as the database owner, with triggers off for one statement.
+    await db.query("set session_replication_role = replica");
+    await db.query("update public.events set created_at = now() - interval '10 minutes' where entity_id = $1", [d.id]);
+    await db.query("set session_replication_role = default");
+    expect(await as<number>(s.adminA, "undo_review", [[d.id]])).toBe(0);
+  });
+});

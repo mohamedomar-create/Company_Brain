@@ -42,11 +42,13 @@ export async function reviewKnowledge(formData: FormData) {
   const sb = await supabaseServer();
   const { error } = await sb.rpc("review_knowledge", { p_id: id, p_action: action });
   revalidatePath("/knowledge");
+  // Publish and archive can be taken back for 5 seconds (Phase 4): the page shows an Undo toast.
+  const undo = !error && (action === "publish" || action === "archive") ? `&ua=${action}&undo=${id}` : "";
   if (formData.get("back") === "/dashboard") {
     revalidatePath("/dashboard");
-    redirect(`/dashboard?${error ? `error=${errorCode(error.message)}` : "ok=updated"}#decide`);
+    redirect(`/dashboard?${error ? `error=${errorCode(error.message)}` : "ok=updated"}${undo}#decide`);
   }
-  redirect(`/knowledge?item=${id}${error ? `&error=${errorCode(error.message)}` : ""}`);
+  redirect(`/knowledge?item=${id}${error ? `&error=${errorCode(error.message)}` : ""}${undo}`);
 }
 
 const bulkSchema = z.object({
@@ -68,5 +70,22 @@ export async function reviewBulk(formData: FormData) {
   if (error || !data) redirect(`${back}${glue}bulk=failed#review`);
   const skipped = (data.skipped as { reason: string }[]).map((x) => SKIP.find((k) => x.reason.includes(k)) ?? "other");
   const qs = new URLSearchParams({ bulk: "done", n: String(data.done), skip: skipped.join(",") });
+  if (data.done > 0 && p.data!.action !== "verify") { qs.set("ua", p.data!.action); qs.set("undo", p.data!.ids.join(",")); }
   redirect(`${back}${glue}${qs}#review`);
+}
+
+const undoSchema = z.object({ ids: z.array(z.uuid()).min(1).max(100), back: z.string() });
+
+/** The Undo in the 5-second toast after publish/archive: takes back only the caller's own, untouched changes. */
+export async function undoReview(formData: FormData) {
+  const p = undoSchema.safeParse({ ids: String(formData.get("ids") ?? "").split(",").filter(Boolean), back: String(formData.get("back") ?? "") });
+  const back = p.success && /^\/(knowledge|dashboard)/.test(p.data.back) ? p.data.back : "/knowledge";
+  const [path, hash = ""] = back.split("#");
+  const glue = path.includes("?") ? "&" : "?";
+  if (!p.success) redirect(`${path}${glue}undone=0${hash ? `#${hash}` : ""}`);
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("undo_review", { p_ids: p.data!.ids });
+  revalidatePath("/knowledge");
+  revalidatePath("/dashboard");
+  redirect(`${path}${glue}undone=${error ? 0 : Number(data ?? 0)}${hash ? `#${hash}` : ""}`);
 }

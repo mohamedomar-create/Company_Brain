@@ -55,8 +55,9 @@ test("item 20: lookalike warning, author filter and bulk publish/archive in the 
   await page.getByTestId("review-bulk").getByRole("button", { name: "انشر المختار" }).click();
   await expect(page.getByTestId("bulk-result")).toContainText("اتعمل لـ ١");
   await page.getByRole("checkbox", { name: new RegExp(`^اختار: مخزن العبور \\(اختبار ${marker.slice(8, -1)}\\)`) }).check();
-  await page.getByTestId("review-bulk").getByTestId("confirm-open").click();
-  await page.getByTestId("confirm-dialog").getByTestId("confirm-yes").click();
+  // Phase 4: archive is reversible (5-second Undo), so it no longer asks first.
+  await page.getByTestId("review-bulk").getByRole("button", { name: "أرشف المختار" }).click();
+  await expect(page.getByTestId("undo-toast")).toContainText("اتأرشفت");
   await expect(page.getByTestId("bulk-result")).toContainText("اتعمل لـ ١");
   await expect(page.getByRole("checkbox", { name: new RegExp(`اختبار ${marker.slice(8, -1)}`) })).toHaveCount(0);
 });
