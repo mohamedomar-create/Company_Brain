@@ -119,7 +119,7 @@
   --lh: 1.65;
   --lh-tight: 1.3;
   --w-regular: 400;
-  --w-medium: 500;
+  --w-medium: 500;        /* only 400 and 600 are loaded: medium renders as regular (calmer, one font file less) */
   --w-bold: 600;
 
   /* ── motion: subtle, 150–200 ms, only to show what changed ── */

@@ -291,8 +291,9 @@ details > summary::-webkit-details-marker { display: none; }
 
 /* ───────── chat ───────── */
 .chat { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.messages { flex: 1; overflow-y: auto; padding: var(--s-5) var(--gutter); display: flex; flex-direction: column; gap: var(--s-2); }
-.messages > * { width: 100%; max-width: var(--read); margin-inline: auto; }
+.messages { flex: 1; overflow-y: auto; padding: var(--s-5) var(--gutter); display: flex; flex-direction: column-reverse; }
+.messages-in { display: flex; flex-direction: column; gap: var(--s-2); min-height: 100%; }
+.messages-in > * { width: 100%; max-width: var(--read); margin-inline: auto; }
 .day-sep { align-self: center; font-size: var(--fs-0); color: var(--ink-2); background: var(--surface); border-radius: var(--r-pill); padding: var(--s-0) var(--s-3); width: auto; }
 .bubble {
   max-width: min(86%, var(--bubble)); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1);
@@ -505,3 +506,8 @@ details.correct[open] > summary { background: transparent; color: var(--brand-in
 }
 .swipe-hint.done { inset-inline-start: 0; background: var(--confirmed-soft); color: var(--confirmed); }
 .swipe-hint.later { inset-inline-end: 0; background: var(--draft-soft); color: var(--draft); }
+/* Navigating between pages: a skeleton replaces the old page until the new one arrives. */
+.nav-skeleton { display: none; }
+.shell:has(.nav-pending) .main > :is(.page, .chat) { display: none; }
+.shell:has(.nav-pending) .nav-skeleton { display: contents; }
+.nav-skeleton .page { flex: 1; }

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { NavLinks, type NavItem } from "@/components/nav-links";
+import { PageSkeleton } from "@/components/skeleton";
 import { AssistantBanner } from "@/components/assistant-status";
 import { IconGlobe, IconLogout, IconTheme } from "@/components/icons";
 import { loadAssistantHealth } from "@/lib/ai/status";
@@ -65,6 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="topbar">{brand}{footer}</header>
         {health && <AssistantBanner d={d} h={health} />}
         {children}
+        <div className="nav-skeleton"><PageSkeleton /></div>
       </div>
     </div>
   );

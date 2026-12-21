@@ -5,15 +5,18 @@ import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 import { missingConfig } from "@/lib/setup-check";
 import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import "./globals.css";
+import { ServiceWorker } from "@/components/sw-register";
 
 // One family for Arabic and Latin: harmonious in mixed sentences ("١٠ أجهزة BiPAP"). Self-hosted at build time.
 const plex = IBM_Plex_Sans_Arabic({
-  subsets: ["arabic", "latin"], weight: ["400", "500", "600"], display: "swap", variable: "--font-plex",
+  subsets: ["arabic", "latin"], weight: ["400", "600"], display: "swap", variable: "--font-plex", preload: false,
 });
 
 export const metadata: Metadata = {
   title: "Company Brain",
   description: "Private company memory and follow-up assistant",
+  icons: { icon: "/icon.svg", apple: "/apple-icon.png" },
+  appleWebApp: { capable: true, title: "Brain", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -28,7 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const missing = missingConfig();
   return (
     <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={plex.variable} data-theme={theme === "system" ? undefined : theme}>
-      <body>{missing.length > 0 ? <SetupNeeded missing={missing} /> : children}</body>
+      <body>{missing.length > 0 ? <SetupNeeded missing={missing} /> : children}<ServiceWorker /></body>
     </html>
   );
 }

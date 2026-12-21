@@ -8,12 +8,12 @@ import { cairoToday } from "@/lib/domain/dates";
 export default async function ChatPage() {
   const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
   const sb = await supabaseServer();
-  // RLS limits this to the signed-in user's own conversation. Bounded: last 50 messages.
+  // RLS limits this to the signed-in user's own conversation. Bounded: the last 30 messages (fast first paint on phones).
   const { data } = await sb
     .from("messages")
     .select("id, author, content, status, meta, client_key, reply_to, created_at")
     .order("created_at", { ascending: false })
-    .limit(50);
+    .limit(30);
   const initial = ((data ?? []) as ChatMessage[]).reverse();
   // Everyone is told when the smart assistant is not set up, with what still works (no technical reason).
   return <Chat initial={initial} d={t(lang)} aiDown={aiMissingSettings().length > 0} today={cairoToday()} />;

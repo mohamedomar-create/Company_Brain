@@ -105,14 +105,14 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
             {tasks.length === 0 && done.length === 0 && <div className="empty-state"><p>{d.ui.emptyTasks}</p></div>}
             {groups.filter((g) => g.list.length).map((g) => (
               <div key={g.label}>
-                <h3 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h3>
+                <h2 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h2>
                 <ul className="list">{g.list.map((x) => <TaskItem key={x.id} t={x} d={d} v={v} people={people}
                   opp={x.opportunity_id ? oppLabel.get(x.opportunity_id) : undefined} />)}</ul>
               </div>
             ))}
             {done.length > 0 && (
               <div data-testid="done-section">
-                <h3 className="group-label done">{d.w.doneSection} <span className="count">{fmtNumber(done.length, d.lang)}</span></h3>
+                <h2 className="group-label done">{d.w.doneSection} <span className="count">{fmtNumber(done.length, d.lang)}</span></h2>
                 <ul className="list">{done.map((x) => <DoneItem key={x.id} t={x} d={d} />)}</ul>
               </div>
             )}
@@ -120,6 +120,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           </section>
         ) : (
           <section className="sheet" id="opps">
+            <h2 className="visually-hidden">{d.ui.tabOpps}</h2>
             {opps.length + closed.length > 0 && <PipelineBoard d={d} opps={[...opps, ...closed]} />}
             {closed.length > 0 && <p className="muted board-hint">{d.w.board.closedHint}</p>}
             {opps.length === 0 ? <div className="empty-state"><p>{d.ui.emptyOpps}</p></div> : (

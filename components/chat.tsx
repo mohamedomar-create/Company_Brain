@@ -84,7 +84,12 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
     return () => clearTimeout(id);
   }, [initial]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages]);
+  // New messages: keep the newest in view (the first paint is already at the bottom, see .messages).
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) { firstRender.current = false; return; }
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages]);
 
   const deliver = useCallback(async (clientKey: string, body: string, choice?: Choice) => {
     writePending([...readPending().filter((p) => p.clientKey !== clientKey), { clientKey, text: body, choice }]);
@@ -266,7 +271,8 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
           <b>{c.aiDown}</b><span>{c.aiDownWorks}</span>
         </div>
       )}
-      <div className="messages" aria-live="polite">
+      {/* column-reverse keeps the newest message in view from the first paint, before any script runs */}
+      <div className="messages" aria-live="polite"><div className="messages-in">
         {messages.length === 0 && (
           <div className="welcome">
             <h1>{d.welcomeTitle}</h1>
@@ -324,7 +330,7 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
           );
         })}
         <div ref={endRef} />
-      </div>
+      </div></div>
       <div className="dock">
         <div className="chips" data-testid="quick-chips">
           {chips.map((x) => (

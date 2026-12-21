@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Company Brain</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, "Segoe UI", Tahoma, sans-serif;
+    background: #f1f4f2; color: #1b2624; line-height: 1.7; }
+  @media (prefers-color-scheme: dark) { body { background: #0e1514; color: #e4ece9; } }
+  main { max-width: 26rem; padding: 2rem; text-align: center; }
+  img { width: 56px; height: 56px; }
+  p { margin: .5rem 0; }
+  .en { direction: ltr; opacity: .8; }
+  button { margin-top: 1rem; min-height: 46px; padding: 0 1.25rem; border-radius: 999px; border: 0; background: #0d5c61; color: #fff; font: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icon.svg" alt="">
+  <p><b>مفيش إنترنت دلوقتي.</b></p>
+  <p>افتح المحادثة أول ما النت يرجع. اللي كتبته قبل كده محفوظ على الجهاز وهيتبعت لوحده.</p>
+  <p class="en">You're offline. Anything you already wrote is saved on this device and will be sent when you're back online.</p>
+  <button onclick="location.reload()">جرب تاني · Try again</button>
+</main>
+</body>
+</html>
