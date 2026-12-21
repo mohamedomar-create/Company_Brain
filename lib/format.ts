@@ -57,3 +57,14 @@ export function cairoDate(ts: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" })
     .format(new Date(ts));
 }
+
+/** Cairo clock time of a timestamp: "٣:٠٥ م" / "3:05 PM". */
+export function fmtTime(ts: string, lang: Lang): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(ts));
+  const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const m = parts.find((p) => p.type === "minute")?.value ?? "00";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const suffix = lang === "ar" ? (h < 12 ? "ص" : "م") : h < 12 ? "AM" : "PM";
+  return localDigits(`${h12}:${m} ${suffix}`, lang);
+}

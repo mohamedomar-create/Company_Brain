@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
 import { supabaseServer } from "@/lib/supabase/server";
 import { Chat, type ChatMessage } from "@/components/chat";
+import { aiMissingSettings } from "@/lib/ai/failures";
+import { cairoToday } from "@/lib/domain/dates";
 
 export default async function ChatPage() {
   const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
@@ -13,5 +15,6 @@ export default async function ChatPage() {
     .order("created_at", { ascending: false })
     .limit(50);
   const initial = ((data ?? []) as ChatMessage[]).reverse();
-  return <Chat initial={initial} d={t(lang)} />;
+  // Everyone is told when the smart assistant is not set up, with what still works (no technical reason).
+  return <Chat initial={initial} d={t(lang)} aiDown={aiMissingSettings().length > 0} today={cairoToday()} />;
 }

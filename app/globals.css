@@ -113,6 +113,10 @@ textarea.input { resize: vertical; unicode-bidi: plaintext; }
     display: flex; align-items: center; gap: var(--s-1); padding: var(--s-2) var(--s-3); background: var(--surface); border-bottom: var(--hair) solid var(--line);
   }
   .topbar .brand { display: flex; padding: 0; flex: 1; }
+  .topbar .brand { white-space: nowrap; font-size: var(--fs-2); }
+  .topbar .label { display: none; }
+  .topbar button { inline-size: var(--tap); justify-content: center; padding: 0; }
+  .topbar svg { inline-size: var(--icon); block-size: var(--icon); }
   .page { padding: var(--s-4) var(--s-3) var(--s-7); }
 }
 
@@ -346,7 +350,8 @@ details > summary::-webkit-details-marker { display: none; }
 .composer .mic[aria-pressed="true"] { background: var(--overdue); border-color: var(--overdue); animation: pulse var(--t-pulse-fast) var(--ease) infinite alternate; }
 .listening { font-size: var(--fs-1); color: var(--overdue); padding: var(--s-1) var(--s-3) 0; }
 /* Offline / unsent: what still works, in plain words. */
-.offline { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; padding: var(--s-2) var(--s-4); background: var(--draft-soft); color: var(--ink); font-size: var(--fs-2); }
+.offline { display: flex; align-items: center; gap: var(--s-1) var(--s-2); flex-wrap: wrap; padding: var(--s-2) var(--gutter); background: var(--draft-soft); color: var(--ink); font-size: var(--fs-1); line-height: 1.6; }
+.offline svg { flex: none; }
 .offline b { color: var(--draft); }
 
 /* ───────── knowledge ───────── */

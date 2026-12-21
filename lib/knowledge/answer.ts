@@ -5,7 +5,7 @@ import { MAX_SNIPPET_CHARS, MAX_SNIPPETS, type KnowledgeHit, type SourceCard } f
 export function sourceCard(h: KnowledgeHit): SourceCard {
   return {
     type: "knowledge_source", id: h.id, title: h.title, date: h.observed_at.slice(0, 10),
-    kind: h.kind, status: h.status, verification: h.verification,
+    kind: h.kind, status: h.status, verification: h.verification, who: h.author_name ?? undefined,
   };
 }
 

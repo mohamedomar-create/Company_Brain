@@ -59,7 +59,7 @@ export function TaskItem({ t, d, v, people, back = "/work", opp }: {
   const canReschedule = viewer.isAssignee || viewer.isCreator;
   const hasMore = actions.includes("start") || actions.includes("complete") || actions.includes("cancel") || canReschedule;
   return (
-    <li className="item" data-testid="task">
+    <li className="item" data-testid="task" id={`task-${t.id}`}>
       {actions.includes("complete") ? (
         <form action={taskAction} className="tick-form">
           {hidden}
