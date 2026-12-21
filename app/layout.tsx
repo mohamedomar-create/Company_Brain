@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 import { missingConfig } from "@/lib/setup-check";
 import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import "./globals.css";
@@ -15,13 +16,18 @@ export const metadata: Metadata = {
   description: "Private company memory and follow-up assistant",
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0d5c61" };
+export const viewport: Viewport = {
+  width: "device-width", initialScale: 1, colorScheme: "light dark",
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#0d5c61" }, { media: "(prefers-color-scheme: dark)", color: "#0e1514" }],
+};
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
+  const jar = await cookies();
+  const lang = parseLang(jar.get(LANG_COOKIE)?.value);
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   const missing = missingConfig();
   return (
-    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={plex.variable}>
+    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className={plex.variable} data-theme={theme === "system" ? undefined : theme}>
       <body>{missing.length > 0 ? <SetupNeeded missing={missing} /> : children}</body>
     </html>
   );

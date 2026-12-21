@@ -61,7 +61,7 @@ export function TaskItem({ t, d, v, people, back = "/work", opp }: {
   return (
     <li className="item" data-testid="task">
       {actions.includes("complete") ? (
-        <form action={taskAction} style={{ gridRow: "span 3" }}>
+        <form action={taskAction} className="tick-form">
           {hidden}
           <button className="tick" name="action" value="complete" title={d.ui.markDone} aria-label={`${d.ui.markDone}: ${t.title}`}>
             <IconCheck />
@@ -151,7 +151,7 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false, 
       <span className="lead" aria-hidden>{initial(name)}</span>
       <span className="title">{name} <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span></span>
       <span className="meta">
-        <span style={{ color: "var(--ink)" }} dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
+        <span className="ink" dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
         {o.quantity != null && <span>{d.w.quantity} {fmtNumber(o.quantity, d.lang)}</span>}
         <span>{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
         {o.owner_id !== v.userId && <span>{people.get(o.owner_id)?.name ?? "—"}</span>}

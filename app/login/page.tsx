@@ -8,11 +8,11 @@ export default async function LoginPage() {
   const d = t(lang);
   return (
     <main className="login login-card">
-      <form action={setLanguage} style={{ justifySelf: "end" }}>
+      <form action={setLanguage} className="end">
         <input type="hidden" name="lang" value={lang === "ar" ? "en" : "ar"} />
         <button className="btn ghost small">{d.switchLang}</button>
       </form>
-      <h1 className="brand" style={{ padding: 0 }}><span className="brand-mark" aria-hidden>CB</span>{d.appName}</h1>
+      <h1 className="brand p0"><span className="brand-mark" aria-hidden>CB</span>{d.appName}</h1>
       <LoginForm d={d} />
     </main>
   );

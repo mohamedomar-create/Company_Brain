@@ -5,10 +5,13 @@ import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { NavLinks, type NavItem } from "@/components/nav-links";
 import { AssistantBanner } from "@/components/assistant-status";
 import { loadAssistantHealth } from "@/lib/ai/status";
-import { logout, setLanguage } from "../actions";
+import { cycleTheme, logout, setLanguage } from "../actions";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
+  const jar = await cookies();
+  const lang = parseLang(jar.get(LANG_COOKIE)?.value);
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   const d = t(lang);
   const member = await currentMember();
   if (!member) {
@@ -41,6 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <input type="hidden" name="lang" value={lang === "ar" ? "en" : "ar"} />
         <button>{d.switchLang}</button>
       </form>
+      <form action={cycleTheme}><button data-testid="theme-switch">{d.theme[theme]}</button></form>
       <form action={logout}><button>{d.logout}</button></form>
     </>
   );
@@ -50,7 +54,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {brand}
         <NavLinks links={links} />
         <div className="rail-foot">
-          <span className="muted" style={{ width: "100%", paddingInline: 10 }}>{member.displayName}</span>
+          <span className="muted who">{member.displayName}</span>
           {footer}
         </div>
       </aside>

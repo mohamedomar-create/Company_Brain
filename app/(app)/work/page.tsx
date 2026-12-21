@@ -135,7 +135,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
 
 function AddTask({ d, assignable }: { d: Dict; assignable: { user_id: string; display_name: string }[] }) {
   return (
-    <details className="add" style={{ marginTop: 16 }}>
+    <details className="add mt">
       <summary className="btn ghost"><IconPlus />{d.ui.newTask}</summary>
       <AppForm action={createTask} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "due", cairoToday())} testId="new-task">
         <input type="hidden" name="key" value={randomUUID()} />
@@ -157,7 +157,7 @@ function AddTask({ d, assignable }: { d: Dict; assignable: { user_id: string; di
 
 function AddOpp({ d, accounts, products }: { d: Dict; accounts: { id: string; name: string }[]; products: { id: string; name: string }[] }) {
   return (
-    <details className="add" style={{ marginTop: 16 }}>
+    <details className="add mt">
       <summary className="btn ghost"><IconPlus />{d.ui.newOpp}</summary>
       <AppForm action={createOpportunity} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "followDue", cairoToday())}>
         <input type="hidden" name="key" value={randomUUID()} />

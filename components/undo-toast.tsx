@@ -29,7 +29,7 @@ export function UndoToast({ message, undoLabel, id, version, back, action, secon
       <input type="hidden" name="back" value={back} />
       <span>{message}</span>
       <button className="btn small" name="action" value="reopen" data-testid="undo">{undoLabel}</button>
-      <span className="toast-bar" style={{ animationDuration: `${seconds}s` }} aria-hidden />
+      <span className="toast-bar" style={{ "--undo-seconds": `${seconds}s` } as React.CSSProperties} aria-hidden />
     </form>
   );
 }
