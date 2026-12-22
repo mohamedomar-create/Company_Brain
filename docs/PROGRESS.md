@@ -236,6 +236,34 @@ Not done: the login «ابعت الكود تاني» button is covered by code r
 
 **Order for production (owner approval):** apply `20261220120000_phase3_workflow.sql` first, then merge. The migration only adds columns and functions, and the current `main` runs on it unchanged (the before screenshots were taken that way on staging). The new code needs the new columns, so merging first would break the Knowledge, Work and Settings pages until the migration is applied.
 
+## Phase 4 — redesign (2026-12-22)
+
+Branch `claude/phase4-redesign-1797893292`. Screenshots of every page, phone (375 px) and desktop (1280 px), Arabic and English, before (current `main`) and after, all on staging data: `docs/screenshots/phase4/{before,after}-<page>-<phone|desktop>-<ar|en>.jpg` (64 images; pages are login, chat, work, opps, knowledge, item, dashboard, admin).
+
+| Area | What changed | Test |
+|---|---|---|
+| Design system | `app/tokens.css`: colours (light and dark), 4/8 px spacing, radius, shadows, type scale, motion; nothing hard-coded elsewhere; theme switch (phone setting / light / dark) | `design-tokens` (raw values, undefined tokens, WCAG AA both palettes), `theme` |
+| Chat | Sticky composer, Enter sends, voice button (phone's speech-to-text), chips that change with context and when offline, one-line answer + source card (status, date, who), new items as cards with «تراجع» and «تعديل», day separators and times, offline and assistant-down banners saying what still works | `chat-ui`, `tests/db/chat-undo` (undo_chat_item), E2E chat undo and offline queue |
+| Knowledge | Search on top, chip filters (status, type, customer), rows with title, one line, badges, date; item page with the fact in large text, status and confidence, history timeline, one «صحح» opening the before/after editor | `knowledge-filters`, E2E knowledge |
+| My work | النهارده / متأخرة / الجاية / خلصت; swipe on phones (complete / move to tomorrow), «بكرة» on hover on desktop; completing hides the row at once, with Undo | E2E my work |
+| Dashboard | Greeting lists up to 3 things that need the person, then team activity; no test accounts or raw ids | `needs`, E2E dashboard |
+| Feedback | 5-second Undo for complete, publish and archive (one or many); confirm dialogs only for irreversible actions; skeleton while a page loads | `tests/db/chat-undo` (undo_review), E2E publish undo, item 12 |
+| Installable | Manifest with PNG and maskable icons, service worker (pages offline, never `/api`, wiped at login), offline page; messages typed offline wait on the device and send themselves | `service-worker`, E2E installable and offline |
+
+**Lighthouse** (mobile profile, local production build on staging data, 3 runs each): chat performance 89–94, knowledge 93–94, work 90–98; accessibility 100 on all three.
+
+**Found and fixed by the new tests:** long chats could not scroll; tasks listed by «مهامي» were drawn as new items with Undo; a message typed offline then reloaded waited for a tap instead of sending itself; admins saw the assistant-down banner twice on the chat page.
+
+Results: unit 229/229, DB 90/90, E2E 38/38 against staging. Migrations `20261222100000_phase4_chat_undo.sql` and `20261222100100_phase4_review_undo.sql` applied to staging only.
+
+Not done / limits:
+- Lighthouse: chat's lowest run was 89 (below 90 on 1 of 3 runs); the rest are 90 or more. Measured on this build machine, not on Railway.
+- Swipe gestures are covered by code review and screenshots; the browser test clicks the same forms the swipe submits.
+- Voice notes depend on the phone's browser (Chrome on Android and Safari on iPhone support it; the mic button is hidden where it is not).
+- Screenshots show the first screen of each page (the app scrolls inside its frame).
+
+**Order for production (owner approval):** apply the two Phase 4 migrations first, then merge. They only add functions and record two more fields in review events; the current `main` runs unchanged on them.
+
 ## Known limitations / deferred
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.

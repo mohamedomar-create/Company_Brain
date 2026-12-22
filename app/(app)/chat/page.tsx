@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
-import { supabaseServer } from "@/lib/supabase/server";
+import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { Chat, type ChatMessage } from "@/components/chat";
 import { aiMissingSettings } from "@/lib/ai/failures";
 import { cairoToday } from "@/lib/domain/dates";
@@ -16,5 +16,8 @@ export default async function ChatPage() {
     .limit(30);
   const initial = ((data ?? []) as ChatMessage[]).reverse();
   // Everyone is told when the smart assistant is not set up, with what still works (no technical reason).
-  return <Chat initial={initial} d={t(lang)} aiDown={aiMissingSettings().length > 0} today={cairoToday()} />;
+  // Admins already get the full banner (with the reason and a link to Settings) from the layout: one banner, not two.
+  const member = await currentMember();
+  const aiDown = aiMissingSettings().length > 0 && member?.role !== "admin";
+  return <Chat initial={initial} d={t(lang)} aiDown={aiDown} today={cairoToday()} />;
 }

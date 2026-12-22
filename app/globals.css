@@ -504,6 +504,8 @@ details.correct[open] > summary { background: transparent; color: var(--brand-in
   position: absolute; inset-block: 0; display: flex; align-items: center; padding-inline: var(--s-4);
   font-size: var(--fs-1); font-weight: var(--w-bold); border-radius: var(--r-md);
 }
+.swipe-hint { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.item.swipe.dragging .swipe-hint { opacity: 1; } /* only while the row is being pulled */
 .swipe-hint.done { inset-inline-start: 0; background: var(--confirmed-soft); color: var(--confirmed); }
 .swipe-hint.later { inset-inline-end: 0; background: var(--draft-soft); color: var(--draft); }
 /* Navigating between pages: a skeleton replaces the old page until the new one arrives. */
