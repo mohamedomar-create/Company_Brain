@@ -238,7 +238,7 @@ Not done: the login «ابعت الكود تاني» button is covered by code r
 
 ## Phase 4 — redesign (2026-12-22)
 
-Branch `claude/phase4-redesign-1797893292`. Screenshots of every page, phone (375 px) and desktop (1280 px), Arabic and English, before (current `main`) and after, all on staging data: `docs/screenshots/phase4/{before,after}-<page>-<phone|desktop>-<ar|en>.jpg` (64 images; pages are login, chat, work, opps, knowledge, item, dashboard, admin).
+Branch `claude/clever-cray-cqut2e`. Screenshots of every page, phone (375 px) and desktop (1280 px), Arabic and English, before (current `main`) and after, all on staging data: `docs/screenshots/phase4/{before,after}-<page>-<phone|desktop>-<ar|en>.jpg` (64 images; pages are login, chat, work, opps, knowledge, item, dashboard, admin).
 
 | Area | What changed | Test |
 |---|---|---|
