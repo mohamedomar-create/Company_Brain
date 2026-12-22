@@ -19,7 +19,7 @@ import {
 import { groundedMoney, groundedQuantity, mentioned } from "@/lib/work/ground";
 
 export type ReplyCard =
-  | { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string }
+  | { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string; created?: true }
   | SourceCard
   | { type: "ai_unavailable"; reason: string }
   | WorkCard;
@@ -96,7 +96,7 @@ async function saveNote(
   return {
     status: "done",
     content: line ? `${msg(data.title)}\n${line}` : msg(data.title),
-    meta: { ai, cards: [{ type: "knowledge_draft", id: data.id, title: data.title, status: data.status, kind: data.kind }] },
+    meta: { ai, cards: [{ type: "knowledge_draft", id: data.id, title: data.title, status: data.status, kind: data.kind, created: true }] },
   };
 }
 

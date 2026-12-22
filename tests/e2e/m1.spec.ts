@@ -67,18 +67,23 @@ test("retrying the same message never creates duplicates", async ({ page }) => {
   await expect(page.getByTestId("msg-brain").filter({ hasText: clientKey.slice(0, 8) })).toHaveCount(1);
 });
 
-test("a message typed while offline survives a reload and can be retried", async ({ page, context }) => {
+test("a message typed while offline survives a reload and is sent by itself when back online", async ({ page, context }) => {
   await login(page.request, EMP_A);
   await page.goto("/chat");
   const marker = `offline ${arDigits(Date.now())}`;
-  await context.setOffline(true);
-  await send(page, `سجل معلومة: ${marker}`);
-  await expect(page.getByRole("button", { name: "إعادة المحاولة" })).toBeVisible();
-  await context.setOffline(false);
+  // The service worker keeps a copy of pages opened while it is active: open the chat once with it running.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.reload();
-  const retry = page.getByTestId("msg-user").filter({ hasText: marker }).getByRole("button", { name: "إعادة المحاولة" });
-  await retry.click();
-  await expect(page.getByTestId("msg-brain").filter({ hasText: marker })).toHaveCount(1);
+  await context.setOffline(true);
+  await page.getByRole("textbox").fill(`سجل معلومة: ${marker}`);
+  await page.getByRole("textbox").press("Enter");
+  // Phase 4: it waits on the device, visibly, instead of failing.
+  await expect(page.getByTestId("msg-user").filter({ hasText: marker })).toContainText("هتتبعت لما النت يرجع");
+  // Reload while still offline: the service worker serves the saved chat page and the message is still there.
+  await page.reload();
+  await expect(page.getByTestId("msg-user").filter({ hasText: marker })).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByTestId("msg-brain").filter({ hasText: marker })).toHaveCount(1, { timeout: 20_000 });
   await page.reload();
   await expect(page.getByTestId("msg-user").filter({ hasText: marker })).toHaveCount(1);
 });
@@ -95,9 +100,14 @@ test("language switch flips to English LTR", async ({ page }) => {
   await login(page.request, EMP_A);
   await page.goto("/chat");
   await page.getByRole("button", { name: "English" }).click();
-  await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
-  await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
-  await page.getByRole("button", { name: "عربي" }).click();
+  try {
+    await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
+    await page.getByRole("textbox").fill("hello");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+  } finally {
+    // Always switch back: the language is saved on the account, and the other tests expect Arabic.
+    await page.getByRole("button", { name: "عربي" }).click();
+  }
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
 });
 

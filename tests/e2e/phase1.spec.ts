@@ -53,7 +53,7 @@ test("a title-only correction is impossible: the text is the fact, before/after 
   await page.locator('textarea[name="content"]').fill(`شركة النور بتستلم يوم الاتنين ${marker}`);
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByRole("heading", { level: 2, name: /يوم الاتنين/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /يوم الاتنين/ })).toBeVisible();
 });
 
 test("with the assistant off: replies stay Arabic, Settings shows the failures and the reason", async ({ page }) => {

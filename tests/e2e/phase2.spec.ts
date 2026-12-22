@@ -40,7 +40,8 @@ test("item 7: a question gets a one-line answer with when it was recorded, not a
   await expect(reply).toContainText(/بعد ٤٥ يوم/);
   await expect(reply).toContainText(/— مسجلة .+، (غير )?مؤكدة/);
   await expect(reply).not.toContainText("لقيت");
-  await expect(reply).not.toContainText(/[0-9]/); // Arabic mode: one digit system
+  // Arabic mode: one digit system (the source card's "who" is a person's name, here the test account "E2E Admin A").
+  expect((await reply.innerText()).replace(/E2E \w+ \w/g, "")).not.toMatch(/[0-9]/);
 });
 
 test("item 10: Enter sends, Shift+Enter makes a new line", async ({ page }) => {

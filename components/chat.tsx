@@ -12,7 +12,7 @@ type Card = {
   kind?: string; status?: string; verification?: string;
   // work cards
   description?: string; quantity?: number | null; value?: number | null; currency?: string | null; stage?: string;
-  due_on?: string | null; pending_id?: string; options?: { value: string; label: string }[];
+  due_on?: string | null; pending_id?: string; options?: { value: string; label: string }[]; created?: boolean;
 };
 type Choice = { pendingId: string; value: string };
 export type ChatMessage = {
@@ -62,6 +62,7 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
   const [undo, setUndo] = useState<Record<string, UndoState>>({});
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState(false);
+  const [restored, setRestored] = useState(0); // bumps when messages kept on the device are put back after a reload
   const online = useSyncExternalStore(onlineSubscribe, () => navigator.onLine, () => true);
   const canSpeak = useSyncExternalStore(noSubscribe, () => !!speechCtor(), () => false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -78,6 +79,7 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
       writePending(stillPending);
       if (stillPending.length) {
         setMessages((prev) => [...prev, ...stillPending.map((p) => localUser(p.clientKey, p.text, "unsent", p.choice))]);
+        setRestored((n) => n + 1); // online already? they are sent now, not left waiting for a tap
       }
     };
     const id = setTimeout(restore, 0); // localStorage is browser-only: restore after hydration
@@ -125,7 +127,7 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
     if (!online) return;
     const waiting = messagesRef.current.filter((m) => m.author === "user" && m.local === "unsent");
     void (async () => { for (const m of waiting) await deliver(m.client_key, m.content, m.choice); })();
-  }, [online, deliver]);
+  }, [online, deliver, restored]);
 
   function submit(e?: React.FormEvent) {
     e?.preventDefault();
@@ -229,13 +231,16 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
     return (
       <div key={id} className={`card made${st === "done" ? " undone" : ""}`} data-testid={testid}>
         <span className="made-icon" aria-hidden><Icon /></span>
-        <span className="made-meta">{c.made[card.type as keyof typeof c.made]}</span>
+        {/* Only something this message just made is "new" and can be undone; a listed task is just shown. */}
+        {card.created && <span className="made-meta">{c.made[card.type as keyof typeof c.made]}</span>}
         <span>
           <Link className="made-title" href={editHref(card.type, id)}><bdi dir="auto">{card.title}</bdi></Link>
           {meta && <span className="made-meta block">{meta}</span>}
         </span>
         <div className="made-acts">
-          {st === "done" ? <span className="badge archived" data-testid="undone">{c.undone}</span> : (
+          {!card.created ? (
+            <Link className="btn ghost small" href={editHref(card.type, id)}>{c.open}</Link>
+          ) : st === "done" ? <span className="badge archived" data-testid="undone">{c.undone}</span> : (
             <>
               {st !== "too_late" && (
                 <button type="button" className="btn ghost small" disabled={st === "busy"} onClick={() => undoItem(card)} data-testid="chat-undo">

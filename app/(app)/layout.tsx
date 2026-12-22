@@ -66,7 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="topbar">{brand}{footer}</header>
         {health && <AssistantBanner d={d} h={health} />}
         {children}
-        <div className="nav-skeleton"><PageSkeleton /></div>
+        <div className="nav-skeleton"><PageSkeleton inline /></div>
       </div>
     </div>
   );
