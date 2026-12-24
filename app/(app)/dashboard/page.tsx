@@ -20,6 +20,8 @@ import {
 import { createTask } from "../work/actions";
 import { reviewKnowledge } from "../knowledge/actions";
 import { loadReviewQueue } from "@/lib/knowledge/review";
+import { needsYou } from "@/lib/dashboard/needs";
+import { KnowledgeUndo } from "@/components/knowledge-undo";
 import { fmtDate, fmtNumber, localDigits } from "@/lib/format";
 
 type PipelineRow = { stage: string; currency: string | null; opportunities: number; with_value: number; total_value: number | null };
@@ -88,6 +90,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const maxWeek = Math.max(1, ...weeks.map((w) => w.count));
   const kinds = Object.entries(notes.reduce<Record<string, number>>((acc, n) => ({ ...acc, [n.kind]: (acc[n.kind] ?? 0) + 1 }), {}))
     .sort((a, b) => b[1] - a[1]);
+  const mine = tasks.filter((x) => x.assignee_id === member.userId);
+  const needs = needsYou({
+    overdue: f.overdue.length, review: f.drafts.length, stale: f.stale.length, isAdmin,
+    mineToday: mine.filter((x) => ["open", "in_progress"].includes(x.status) && x.due_on === today).length,
+    pendingAck: mine.filter((x) => x.status === "pending_ack").length,
+  });
   const decisions = f.overdue.length + f.stale.length + (isAdmin ? f.drafts.length : 0);
   const assignable = team.filter((p) => p.active && p.user_id !== member.userId);
 
@@ -102,8 +110,19 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               ? <a key={i} href={s.href} className={s.hot ? "hot" : undefined}>{s.text}</a>
               : <span key={i}>{s.text}</span>)}
           </p>
+          {needs.length > 0 ? (
+            <ul className="needs" aria-label={d.dash.needsTitle} data-testid="needs">
+              {needs.map((n) => (
+                <li key={n.key}>
+                  <a href={n.href}><b>{fmtNumber(n.count, d.lang)}</b><span>{d.dash.needs[n.key]}</span>
+                    <span className="arrow flip" aria-hidden>→</span></a>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="hello mt" data-testid="needs-clear">{d.dash.allClear}</p>}
         </section>
         <Flash d={d} sp={sp} back="/dashboard" />
+        <KnowledgeUndo d={d} sp={sp} back="/dashboard#decide" />
 
         <div className="grid-2">
           <section className="sheet" id="decide">
@@ -153,7 +172,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </>
             )}
             {assignable.length > 0 && (
-              <details className="add" style={{ marginTop: 16 }}>
+              <details className="add mt">
                 <summary className="btn ghost"><IconPlus />{d.dash.assign}</summary>
                 <AppForm action={createTask} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "due", today)}>
                   <input type="hidden" name="key" value={randomUUID()} />
@@ -172,7 +191,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             )}
           </section>
 
-          <div style={{ display: "grid", gap: 20 }}>
+          <div className="col">
             <section className="sheet" id="pipeline">
               <div className="sheet-head"><h2>{d.dash.pipeline} <span className="count">{fmtNumber(f.openOpps.length, d.lang)}</span></h2></div>
               {f.openOpps.length === 0 ? <div className="empty-state"><p>{d.dash.pipelineEmpty}</p></div> : (
@@ -181,7 +200,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                     {stages.map((s) => (
                       <div key={s.stage} className="stage-row">
                         <span>{d.w.stage[s.stage]}</span>
-                        <span className="bar" aria-hidden><span style={{ width: `${(s.count / maxStage) * 100}%`, opacity: s.count ? 1 : 0 }} /></span>
+                        <span className="bar" aria-hidden><span className={s.count ? undefined : "zero"} style={{ "--pct": `${(s.count / maxStage) * 100}%` } as React.CSSProperties} /></span>
                         <b>{fmtNumber(s.count, d.lang)}</b>
                       </div>
                     ))}
@@ -197,11 +216,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <div className="sheet-head"><h2>{d.dash.activity}</h2></div>
               <div className="spark" aria-hidden>
                 {weeks.map((w, i) => (
-                  <span key={w.start} className={i === weeks.length - 1 ? "now" : undefined} style={{ height: `${(w.count / maxWeek) * 100}%` }} title={fmtNumber(w.count, d.lang)} />
+                  <span key={w.start} className={i === weeks.length - 1 ? "now" : undefined} style={{ "--h": `${(w.count / maxWeek) * 100}%` } as React.CSSProperties} title={fmtNumber(w.count, d.lang)} />
                 ))}
               </div>
               <div className="spark-labels" aria-hidden>{weeks.map((w) => <span key={w.start}>{fmtNumber(w.count, d.lang)}</span>)}</div>
-              <p className="muted" style={{ margin: "10px 0 0" }}>{d.dash.activityHint}</p>
+              <p className="muted mt">{d.dash.activityHint}</p>
               <table className="visually-hidden">
                 <tbody>{weeks.map((w) => <tr key={w.start}><td>{fmtDate(w.start, d.lang)}</td><td>{fmtNumber(w.count, d.lang)}</td></tr>)}</tbody>
               </table>
@@ -213,7 +232,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <section className="sheet" id="report">
           <div className="sheet-head"><h2>{d.dash.report}</h2><PrintButton label={d.dash.print} /></div>
-          <p className="muted" style={{ margin: "4px 0 12px" }}>{d.dash.reportHint}</p>
+          <p className="muted sub">{d.dash.reportHint}</p>
           <div className="report">
             {report.map((r) => (
               <article key={r.id} className="report-person">
@@ -244,7 +263,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <section className="sheet" id="team">
           <div className="sheet-head"><h2>{d.dash.team} <span className="count">{fmtNumber(rows.length, d.lang)}</span></h2></div>
-          <div style={{ overflowX: "auto" }}>
+          <div className="scroll-x">
             <table className="table">
               <thead><tr>
                 <th>{d.dash.person}</th><th className="num">{d.dash.openTasks}</th><th className="num">{d.dash.overdueCol}</th>
@@ -289,15 +308,15 @@ function Clusters({ title, list, d }: { title: string; list: ReturnType<typeof c
       {list.length === 0 ? <div className="empty-state"><p>{d.dash.groupEmpty}</p></div> : (
         <ul className="list">
           {list.slice(0, 12).map((c) => (
-            <li key={c.id} style={{ padding: 0 }}>
+            <li key={c.id} className="p0">
               <details className="cluster">
                 <summary>
-                  <span className="lead" style={{ width: 30, height: 30, borderRadius: 10, background: "var(--nile-soft)", color: "var(--nile)", display: "grid", placeItems: "center", fontWeight: 600 }} aria-hidden>
+                  <span className="avatar" aria-hidden>
                     {initial(c.name)}
                   </span>
                   <span>
                     <span className="name">{c.name}</span>
-                    <span className="muted" style={{ display: "block" }}>
+                    <span className="muted block">
                       {[c.opps.length && `${fmtNumber(c.opps.length, d.lang)} ${d.dash.opps}`, c.tasks.length && `${fmtNumber(c.tasks.length, d.lang)} ${d.dash.tasks}`,
                         c.notes.length && `${fmtNumber(c.notes.length, d.lang)} ${d.dash.notes}`].filter(Boolean).join(sep)}
                     </span>
@@ -338,7 +357,7 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
   return (
     <section className="sheet" id="lines">
       <div className="sheet-head"><h2>{d.dash.lines} <span className="count">{fmtNumber(lines.length, d.lang)}</span></h2></div>
-      <p className="muted" style={{ margin: "4px 0 14px" }}>{d.dash.linesHint}</p>
+      <p className="muted sub">{d.dash.linesHint}</p>
       {lines.length === 0 ? <div className="empty-state"><p>{d.dash.linesEmpty}</p></div> : (
         <div className="lines">
           {lines.map((l) => {
@@ -357,7 +376,7 @@ function Lines({ lines, d, people, isAdmin, accounts }: { lines: ProductLine[]; 
                 {l.open > 0 && (
                   <div className="stagebar" role="img" aria-label={l.stages.map((s) => `${d.w.stage[s.stage]} ${fmtNumber(s.count, d.lang)}`).join(sep)}>
                     {l.stages.map((s, i) => s.count > 0 && (
-                      <span key={s.stage} className={`seg s${i}`} style={{ flexGrow: s.count / max }} title={`${d.w.stage[s.stage]}: ${fmtNumber(s.count, d.lang)}`}>
+                      <span key={s.stage} className={`seg s${i}`} style={{ "--grow": s.count / max } as React.CSSProperties} title={`${d.w.stage[s.stage]}: ${fmtNumber(s.count, d.lang)}`}>
                         {d.w.stage[s.stage]} {fmtNumber(s.count, d.lang)}
                       </span>
                     ))}
@@ -420,7 +439,7 @@ function WeekChanges({ d, changes, lang }: { d: Dict; changes: Change[]; lang: s
   return (
     <section className="sheet" id="changes" data-testid="week-changes">
       <h2>{d.dash.changes}</h2>
-      <p className="muted" style={{ margin: "4px 0 12px" }}>{d.dash.changesHint}</p>
+      <p className="muted sub">{d.dash.changesHint}</p>
       {changes.length === 0 ? <p className="muted">{d.dash.changesNone}</p> : (
         <ul className="rows changes">
           {changes.map((c, i) => (

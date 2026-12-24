@@ -73,13 +73,14 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const active = tasks.filter((x) => x.status !== "pending_ack");
   const groups: { label: string; tone: string; list: TaskRow[] }[] = [
     { label: d.w.pendingAck, tone: "today", list: pending },
-    { label: d.w.overdue, tone: "overdue", list: active.filter((x) => x.due_on && x.due_on < today) },
+    // Phase 4 order: Today, Overdue, Upcoming, (no date), Done.
     { label: d.w.today, tone: "today", list: active.filter((x) => x.due_on === today) },
+    { label: d.w.overdue, tone: "overdue", list: active.filter((x) => x.due_on && x.due_on < today) },
     { label: d.w.upcoming, tone: "", list: active.filter((x) => x.due_on && x.due_on > today) },
     { label: d.w.unscheduled, tone: "", list: active.filter((x) => !x.due_on) },
   ];
-  const overdue = groups[1].list.length;
-  const dueToday = groups[2].list.length;
+  const dueToday = groups[1].list.length;
+  const overdue = groups[2].list.length;
   const fill = (s: string, n: number) => s.replace("{n}", fmtNumber(n, d.lang));
   const lead = tab === "opps" ? fill(d.ui.oppsLead, opps.length)
     : overdue ? fill(d.ui.overdueLead, overdue) : dueToday ? fill(d.ui.todayLead, dueToday) : d.ui.allClear;
@@ -104,14 +105,14 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
             {tasks.length === 0 && done.length === 0 && <div className="empty-state"><p>{d.ui.emptyTasks}</p></div>}
             {groups.filter((g) => g.list.length).map((g) => (
               <div key={g.label}>
-                <h3 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h3>
+                <h2 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h2>
                 <ul className="list">{g.list.map((x) => <TaskItem key={x.id} t={x} d={d} v={v} people={people}
                   opp={x.opportunity_id ? oppLabel.get(x.opportunity_id) : undefined} />)}</ul>
               </div>
             ))}
             {done.length > 0 && (
               <div data-testid="done-section">
-                <h3 className="group-label done">{d.w.doneSection} <span className="count">{fmtNumber(done.length, d.lang)}</span></h3>
+                <h2 className="group-label done">{d.w.doneSection} <span className="count">{fmtNumber(done.length, d.lang)}</span></h2>
                 <ul className="list">{done.map((x) => <DoneItem key={x.id} t={x} d={d} />)}</ul>
               </div>
             )}
@@ -119,6 +120,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           </section>
         ) : (
           <section className="sheet" id="opps">
+            <h2 className="visually-hidden">{d.ui.tabOpps}</h2>
             {opps.length + closed.length > 0 && <PipelineBoard d={d} opps={[...opps, ...closed]} />}
             {closed.length > 0 && <p className="muted board-hint">{d.w.board.closedHint}</p>}
             {opps.length === 0 ? <div className="empty-state"><p>{d.ui.emptyOpps}</p></div> : (
@@ -135,7 +137,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
 
 function AddTask({ d, assignable }: { d: Dict; assignable: { user_id: string; display_name: string }[] }) {
   return (
-    <details className="add" style={{ marginTop: 16 }}>
+    <details className="add mt">
       <summary className="btn ghost"><IconPlus />{d.ui.newTask}</summary>
       <AppForm action={createTask} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "due", cairoToday())} testId="new-task">
         <input type="hidden" name="key" value={randomUUID()} />
@@ -157,7 +159,7 @@ function AddTask({ d, assignable }: { d: Dict; assignable: { user_id: string; di
 
 function AddOpp({ d, accounts, products }: { d: Dict; accounts: { id: string; name: string }[]; products: { id: string; name: string }[] }) {
   return (
-    <details className="add" style={{ marginTop: 16 }}>
+    <details className="add mt">
       <summary className="btn ghost"><IconPlus />{d.ui.newOpp}</summary>
       <AppForm action={createOpportunity} className="form-grid" msgs={formMsgs(d)} past={pastCheck(d, "followDue", cairoToday())}>
         <input type="hidden" name="key" value={randomUUID()} />

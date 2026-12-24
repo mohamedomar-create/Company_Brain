@@ -24,6 +24,8 @@ export type SourceCard = {
   kind: KnowledgeHit["kind"];
   status: KnowledgeHit["status"];
   verification: KnowledgeHit["verification"];
+  /** Who recorded it (display name), shown on the compact source card. */
+  who?: string;
 };
 
 export const MAX_SNIPPETS = 5;

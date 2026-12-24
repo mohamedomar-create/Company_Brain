@@ -45,13 +45,15 @@ test("a title-only correction is impossible: the text is the fact, before/after 
   await page.goto(`/knowledge?q=${encodeURIComponent(marker)}`);
   await page.getByRole("link", { name: /شركة النور/ }).first().click();
   await expect(page.locator('input[name="title"]')).toHaveCount(0);
+  // Phase 4: one "Correct" button opens the before/after editor.
+  await page.getByTestId("correct").locator("summary").click();
   await expect(page.getByTestId("correct-before")).toContainText("يوم الأحد");
   const save = page.getByRole("button", { name: "حفظ التصحيح" });
   await expect(save).toBeDisabled();
   await page.locator('textarea[name="content"]').fill(`شركة النور بتستلم يوم الاتنين ${marker}`);
   await expect(save).toBeEnabled();
   await save.click();
-  await expect(page.getByRole("heading", { level: 2, name: /يوم الاتنين/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /يوم الاتنين/ })).toBeVisible();
 });
 
 test("with the assistant off: replies stay Arabic, Settings shows the failures and the reason", async ({ page }) => {

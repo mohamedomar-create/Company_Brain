@@ -1,6 +1,7 @@
 import { ConfirmButton } from "@/components/confirm-button";
 import { IconCheck } from "@/components/icons";
-import { cairoToday } from "@/lib/domain/dates";
+import { addDays, cairoToday } from "@/lib/domain/dates";
+import { SwipeRow } from "@/components/swipe-row";
 import { stageMoves, taskActions, type Stage, type TaskStatus } from "@/lib/domain/work";
 import { formMsgs, type Dict } from "@/lib/i18n";
 import { createTask, moveStage, taskAction, updateOpportunity } from "@/app/(app)/work/actions";
@@ -59,9 +60,10 @@ export function TaskItem({ t, d, v, people, back = "/work", opp }: {
   const canReschedule = viewer.isAssignee || viewer.isCreator;
   const hasMore = actions.includes("start") || actions.includes("complete") || actions.includes("cancel") || canReschedule;
   return (
-    <li className="item" data-testid="task">
+    <SwipeRow id={t.id} className="item" testId="task"
+      labels={{ done: actions.includes("complete") ? d.w.taskActions.complete : undefined, later: canReschedule ? d.w.tomorrow : undefined }}>
       {actions.includes("complete") ? (
-        <form action={taskAction} style={{ gridRow: "span 3" }}>
+        <form action={taskAction} className="tick-form" id={`done-${t.id}`}>
           {hidden}
           <button className="tick" name="action" value="complete" title={d.ui.markDone} aria-label={`${d.ui.markDone}: ${t.title}`}>
             <IconCheck />
@@ -77,6 +79,13 @@ export function TaskItem({ t, d, v, people, back = "/work", opp }: {
         {opp && <a href={`/work?tab=opps#opp-${opp.id}`} data-testid="task-opp">💼 <bdi dir="auto">{localDigits(opp.label, d.lang)}</bdi></a>}
       </span>
       <div className="row-actions">
+        {canReschedule && t.due_on !== addDays(today, 1) && (
+          <form action={taskAction} id={`later-${t.id}`} className="quick-acts">
+            {hidden}
+            <input type="hidden" name="due" value={addDays(today, 1)} />
+            <button className="btn quiet small" name="action" value="reschedule" data-testid="later">{d.w.tomorrow}</button>
+          </form>
+        )}
         {actions.includes("acknowledge") && (
           <form action={taskAction}>{hidden}<button className="btn small" name="action" value="acknowledge">{d.w.taskActions.acknowledge}</button></form>
         )}
@@ -111,7 +120,7 @@ export function TaskItem({ t, d, v, people, back = "/work", opp }: {
           </details>
         )}
       </div>
-    </li>
+    </SwipeRow>
   );
 }
 
@@ -151,7 +160,7 @@ export function OppItem({ o, d, v, people, back = "/work", showUpdated = false, 
       <span className="lead" aria-hidden>{initial(name)}</span>
       <span className="title">{name} <span className={`badge ${o.stage === "won" ? "won" : o.stage === "lost" ? "lost" : "nile"}`}>{d.w.stage[o.stage]}</span></span>
       <span className="meta">
-        <span style={{ color: "var(--ink)" }} dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
+        <span className="ink" dir="auto">{localDigits(o.description ?? "", d.lang)}</span>
         {o.quantity != null && <span>{d.w.quantity} {fmtNumber(o.quantity, d.lang)}</span>}
         <span>{o.value != null && o.currency ? fmtMoney(o.value, o.currency, d) : d.w.unknownValue}</span>
         {o.owner_id !== v.userId && <span>{people.get(o.owner_id)?.name ?? "—"}</span>}
@@ -236,7 +245,8 @@ export function Flash({ d, sp, back = "/work" }: { d: Dict; sp: Record<string, s
   if (err) return <p className="flash error" role="alert">{d.w.errors[err as keyof Dict["w"]["errors"]] ?? d.w.errors.failed}</p>;
   const undo = typeof sp.undo === "string" ? sp.undo : undefined;
   if (ok === "done" && undo && /^[0-9a-f-]{36}$/.test(undo)) {
-    return <UndoToast message={d.w.doneToast} undoLabel={d.w.undo} id={undo} version={Number(sp.uv) || 0} back={back} action={taskAction} />;
+    return <UndoToast message={d.w.doneToast} undoLabel={d.w.undo} action={taskAction}
+      fields={{ id: undo, version: String(Number(sp.uv) || 0), back, action: "reopen" }} />;
   }
   if (ok === "created" || ok === "duplicate" || ok === "updated" || ok === "reopened") return <p className="flash" role="status">{d.w[ok]}</p>;
   return null;

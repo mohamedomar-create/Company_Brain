@@ -47,7 +47,7 @@ describe("sourceCard", () => {
     const c = sourceCard(hit(1, { content: "secret detail" }));
     expect(c).toEqual({
       type: "knowledge_source", id: hit(1).id, title: "Title 1", date: "2026-12-01",
-      kind: "observation", status: "published", verification: "unverified",
+      kind: "observation", status: "published", verification: "unverified", who: "A",
     });
   });
 });

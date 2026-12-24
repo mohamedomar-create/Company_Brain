@@ -61,8 +61,8 @@ export function LoginForm({ d }: { d: Dict }) {
 
   if (step === "email") {
     return (
-      <form onSubmit={sendCode} noValidate className="login" style={{ margin: 0, padding: 0 }}>
-        <h2 style={{ margin: 0 }}>{d.loginTitle}</h2>
+      <form onSubmit={sendCode} noValidate className="login-steps">
+        <h2 className="m0">{d.loginTitle}</h2>
         <label className="field">
           {d.loginEmail}
           <input className="input" type="email" dir="ltr" required autoComplete="email"
@@ -74,7 +74,7 @@ export function LoginForm({ d }: { d: Dict }) {
     );
   }
   return (
-    <form onSubmit={verify} noValidate className="login" style={{ margin: 0, padding: 0 }}>
+    <form onSubmit={verify} noValidate className="login-steps">
       <p>{d.loginCodeSent} <span dir="ltr">({email})</span></p>
       <label className="field">
         {d.loginCode}

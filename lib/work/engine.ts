@@ -11,10 +11,12 @@ export type Ctx = { workspaceId: string; userId: string; uiLang: Lang };
 export type OpportunityCard = {
   type: "opportunity"; id: string; title: string; description: string;
   quantity: number | null; value: number | null; currency: string | null; stage: string;
+  /** Set only on the card of something this message just created: the chat offers «تراجع» for it. */
+  created?: true;
 };
-export type TaskCard = { type: "task"; id: string; title: string; due_on: string | null; status: string };
+export type TaskCard = { type: "task"; id: string; title: string; due_on: string | null; status: string; created?: true };
 export type ChoiceCard = { type: "choice"; pending_id: string; options: { value: string; label: string }[] };
-export type NoteCard = { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string };
+export type NoteCard = { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string; created?: true };
 export type WorkCard = OpportunityCard | TaskCard | ChoiceCard | NoteCard;
 export type WorkOutput = { status: "done" | "failed"; content: string; meta: { cards?: WorkCard[]; retry?: boolean; ai?: boolean } };
 
@@ -134,10 +136,11 @@ export async function finishOpportunity(sb: SupabaseClient, ctx: Ctx, d: OppDraf
   const cards: WorkCard[] = [{
     type: "opportunity", id: data.id, title: d.accountName ?? "", description: d.main,
     quantity: d.quantity, value: d.money?.value ?? null, currency: d.money?.currency ?? null, stage: "identified",
+    created: true,
   }];
   const lines = [w.oppSaved(d.accountName ?? "", d.main, d.quantity, d.money, data.duplicate)];
   if (data.task_id && followUp) {
-    cards.push({ type: "task", id: data.task_id, title: followUp, due_on: d.due, status: "open" });
+    cards.push({ type: "task", id: data.task_id, title: followUp, due_on: d.due, status: "open", created: true });
     lines.push(w.followUpSaved(followUp, d.due ? formatDay(d.due, lang) : null));
   }
   return { status: "done", content: lines.join("\n"), meta: { cards } };
@@ -177,7 +180,7 @@ export async function finishTask(sb: SupabaseClient, d: TaskDraft, lang: Lang): 
   return {
     status: "done",
     content: w.taskSaved(d.title, d.due ? formatDay(d.due, lang) : null, data.duplicate),
-    meta: { cards: [{ type: "task", id: data.id, title: d.title, due_on: d.due, status: data.status }] },
+    meta: { cards: [{ type: "task", id: data.id, title: d.title, due_on: d.due, status: data.status, created: true }] },
   };
 }
 

@@ -3,12 +3,17 @@ import { redirect } from "next/navigation";
 import { LANG_COOKIE, parseLang, t } from "@/lib/i18n";
 import { currentMember, supabaseServer } from "@/lib/supabase/server";
 import { NavLinks, type NavItem } from "@/components/nav-links";
+import { PageSkeleton } from "@/components/skeleton";
 import { AssistantBanner } from "@/components/assistant-status";
+import { IconGlobe, IconLogout, IconTheme } from "@/components/icons";
 import { loadAssistantHealth } from "@/lib/ai/status";
-import { logout, setLanguage } from "../actions";
+import { cycleTheme, logout, setLanguage } from "../actions";
+import { THEME_COOKIE, parseTheme } from "@/lib/theme";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
+  const jar = await cookies();
+  const lang = parseLang(jar.get(LANG_COOKIE)?.value);
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   const d = t(lang);
   const member = await currentMember();
   if (!member) {
@@ -39,9 +44,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       <form action={setLanguage}>
         <input type="hidden" name="lang" value={lang === "ar" ? "en" : "ar"} />
-        <button>{d.switchLang}</button>
+        <button aria-label={d.switchLang}><IconGlobe /><span className="label">{d.switchLang}</span></button>
       </form>
-      <form action={logout}><button>{d.logout}</button></form>
+      <form action={cycleTheme}>
+        <button data-testid="theme-switch" aria-label={d.theme[theme]}><IconTheme /><span className="label">{d.theme[theme]}</span></button>
+      </form>
+      <form action={logout}><button aria-label={d.logout}><IconLogout /><span className="label">{d.logout}</span></button></form>
     </>
   );
   return (
@@ -50,7 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {brand}
         <NavLinks links={links} />
         <div className="rail-foot">
-          <span className="muted" style={{ width: "100%", paddingInline: 10 }}>{member.displayName}</span>
+          <span className="muted who">{member.displayName}</span>
           {footer}
         </div>
       </aside>
@@ -58,6 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="topbar">{brand}{footer}</header>
         {health && <AssistantBanner d={d} h={health} />}
         {children}
+        <div className="nav-skeleton"><PageSkeleton inline /></div>
       </div>
     </div>
   );

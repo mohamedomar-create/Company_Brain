@@ -8,12 +8,14 @@ import { filterReview, loadReviewQueue, needsRecheck, recheckCutoff, type Review
 import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit } from "@/lib/knowledge/types";
 import { currentMember, supabaseServer, type Member } from "@/lib/supabase/server";
-import { ConfirmButton } from "@/components/confirm-button";
+import { IconEdit } from "@/components/icons";
+import { KnowledgeUndo } from "@/components/knowledge-undo";
 import { CorrectForm } from "./correct-form";
 import { reviewBulk, reviewKnowledge, type KnowledgeError } from "./actions";
 import { SelectAll } from "@/components/select-all";
 import { parseDayInput } from "@/lib/forms";
 import { fmtDate as formatDate, fmtNumber, localDigits } from "@/lib/format";
+import { applyListFilter, customersIn, oneLine, parseListFilter, type Customer, type ListFilter } from "@/lib/knowledge/filters";
 
 type Item = {
   id: string; title: string; content: string; kind: keyof Dict["kKind"]; status: keyof Dict["kStatus"];
@@ -38,8 +40,9 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
   // List data is loaded here (not in an async child) so the page renders in one pass.
   const day = (v?: string) => { const r = parseDayInput(v ?? ""); return r && r !== "bad" ? r : undefined; };
   const filter: ReviewFilter = { kind: one(sp.rk), author: one(sp.ra), from: day(one(sp.rf)), to: day(one(sp.rt)) };
+  const listFilter = parseListFilter({ kind: one(sp.kind), st: one(sp.st), c: one(sp.c) });
   const list = showItem ? null : await loadList(sb, member, q, filter);
-  const bulk = { state: one(sp.bulk), n: Number(one(sp.n) ?? 0), skip: (one(sp.skip) ?? "").split(",").filter(Boolean) };
+  const bulk = { state: one(sp.bulk), n: Number(one(sp.n) ?? 0), skip: (one(sp.skip) ?? "").split(",").filter(Boolean), undo: !!one(sp.undo) };
 
   return (
     <main className="page"><div className="page-inner">
@@ -49,9 +52,10 @@ export default async function KnowledgePage({ searchParams }: { searchParams: Pr
         <input id="kq" className="input" name="q" defaultValue={one(sp.q)} placeholder={d.kSearch} maxLength={500} dir="auto" />
         <button className="btn">{d.kSearchBtn}</button>
       </Form>
+      <KnowledgeUndo d={d} sp={sp} back={showItem ? `/knowledge?item=${itemId}` : "/knowledge#review"} />
       {showItem
         ? <Detail sb={sb} d={d} lang={lang} member={member} id={itemId!} error={one(sp.error) as KnowledgeError | undefined} />
-        : <List d={d} lang={lang} data={list!} filter={filter} bulk={bulk} />}
+        : <List d={d} lang={lang} data={list!} filter={filter} bulk={bulk} listFilter={listFilter} q={q} />}
     </div></main>
   );
 }
@@ -76,17 +80,17 @@ function Badges({ d, it }: {
 
 type Person = { user_id: string; display_name: string };
 type ListData = {
-  hits: KnowledgeHit[] | null; review: Item[]; reviewTotal: number; recent: Item[]; recheck: Item[];
+  hits: KnowledgeHit[] | null; review: Item[]; reviewTotal: number; recent: Item[]; recheck: Item[]; customers: Customer[];
   lookalikes: Map<string, { id: string; title: string }>; people: Person[];
 };
 
 async function loadList(sb: Sb, member: Member, q: string | undefined, filter: ReviewFilter): Promise<ListData> {
-  const empty = { review: [], reviewTotal: 0, recheck: [], lookalikes: new Map(), people: [] };
+  const empty = { review: [], reviewTotal: 0, recheck: [], lookalikes: new Map(), people: [], customers: [] };
   if (q) return { hits: (await searchKnowledge(sb, q)) ?? [], recent: [], ...empty };
   const isAdmin = member.role === "admin";
   const cutoff = recheckCutoff(new Date());
   // RLS returns only what this member may see. Awaiting review uses the one shared definition (same as the dashboard).
-  const [{ data }, review, stale, people] = await Promise.all([
+  const [{ data }, review, stale, people, accounts] = await Promise.all([
     sb.from("knowledge_items").select(COLS).eq("status", "published").order("updated_at", { ascending: false }).limit(50),
     loadReviewQueue<Item>(sb),
     isAdmin
@@ -95,6 +99,7 @@ async function loadList(sb: Sb, member: Member, q: string | undefined, filter: R
         .order("created_at", { ascending: true }).limit(50)
       : Promise.resolve({ data: [] }),
     isAdmin ? sb.from("memberships").select("user_id, display_name").order("display_name") : Promise.resolve({ data: [] }),
+    sb.from("accounts").select("id, name, aliases").eq("active", true).order("name").limit(500),
   ]);
   const mine = review.filter((i) => i.author_id === member.userId);
   const published = ((data ?? []) as Item[]).filter((i) => i.status === "published");
@@ -109,46 +114,64 @@ async function loadList(sb: Sb, member: Member, q: string | undefined, filter: R
     recheck: ((stale.data ?? []) as Item[]).filter((i) => needsRecheck(i, new Date())),
     lookalikes: new Map(look.map((l) => [l.id, { id: l.similar_id, title: l.similar_title }])),
     people: (people.data ?? []) as Person[],
-    // Non-admins see their own drafts with the latest published notes.
-    recent: [...(isAdmin ? [] : mine), ...published].slice(0, 50),
+    customers: (accounts.data ?? []) as Customer[],
+    // Drafts the member may see (admins: the review queue; others: their own) with the latest published notes.
+    recent: [...(isAdmin ? review : mine), ...published].slice(0, 80),
   };
 }
 
-function List({ d, lang, data, filter, bulk }: {
-  d: Dict; lang: string; data: ListData; filter: ReviewFilter; bulk: { state?: string; n: number; skip: string[] };
+/** One knowledge row: title, one line of the text, status badges, date. */
+function Row({ d, lang, it, recheck }: {
+  d: Dict; lang: string; recheck?: boolean;
+  it: Pick<Item, "id" | "title" | "content" | "kind" | "status" | "verification" | "observed_at"> & { corrected?: boolean };
+}) {
+  return (
+    <li className="k-row" data-testid="k-row">
+      <Link className="k-title" href={`/knowledge?item=${it.id}`}><bdi dir="auto">{localDigits(it.title, d.lang)}</bdi></Link>
+      {it.content.trim() !== it.title.trim() && <span className="k-line" dir="auto">{localDigits(oneLine(it.content), d.lang)}</span>}
+      <span className="k-meta"><Badges d={d} it={{ ...it, recheck }} /><span>{fmtDate(it.observed_at, lang)}</span></span>
+    </li>
+  );
+}
+
+function List({ d, lang, data, filter, bulk, listFilter, q }: {
+  d: Dict; lang: string; data: ListData; filter: ReviewFilter; bulk: { state?: string; n: number; skip: string[]; undo: boolean };
+  listFilter: ListFilter; q?: string;
 }) {
   if (data.hits) {
     const hits = data.hits;
     return (
-      <section className="panel">
-        <h2>{d.kResults}</h2>
-        {hits.length === 0 ? <p className="muted">{d.kNone}</p> : (
-          <ul className="rows">
-            {hits.map((h) => (
-              <li key={h.id}>
-                <Link className="grow" href={`/knowledge?item=${h.id}`}><b dir="auto">{localDigits(h.title, d.lang)}</b></Link>
-                <Badges d={d} it={h} />
-                <span className="muted">{fmtDate(h.observed_at, lang)}</span>
-              </li>
-            ))}
+      <section className="sheet">
+        <h2>{d.kResults} <span className="count">{fmtNumber(hits.length, d.lang)}</span></h2>
+        {hits.length === 0 ? <div className="empty-state"><p>{d.kNone}</p></div> : (
+          <ul className="list">
+            {hits.map((h) => <Row key={h.id} d={d} lang={lang} it={{ ...h, corrected: h.corrected }} />)}
           </ul>
         )}
       </section>
     );
   }
-  const { review, recent, recheck } = data;
+  const { review, recheck } = data;
   const now = new Date();
   const rows = (list: Item[]) => (
-    <ul className="rows">
-      {list.map((i) => (
-        <li key={i.id}>
-          <Link className="grow" href={`/knowledge?item=${i.id}`}><b dir="auto">{localDigits(i.title, d.lang)}</b></Link>
-          <Badges d={d} it={{ ...i, corrected: !!i.supersedes_id, recheck: needsRecheck(i, now) }} />
-          <span className="muted">{fmtDate(i.observed_at, lang)}</span>
-        </li>
-      ))}
+    <ul className="list">
+      {list.map((i) => <Row key={i.id} d={d} lang={lang} it={{ ...i, corrected: !!i.supersedes_id }} recheck={needsRecheck(i, now)} />)}
     </ul>
   );
+  const kf = d.kf;
+  // The main list: drafts only when asked for (admins review them above).
+  const base = listFilter.status === "draft" ? data.recent : data.recent.filter((i) => i.status !== "draft" || !data.reviewTotal);
+  const recent = applyListFilter(base, listFilter, data.customers);
+  const custChips = customersIn(data.recent, data.customers);
+  const href = (patch: Partial<Record<"kind" | "st" | "c", string | undefined>>) => {
+    const cur = { kind: listFilter.kind, st: listFilter.status, c: listFilter.customer, q, ...patch };
+    const qs = new URLSearchParams(Object.entries(cur).filter(([, v]) => v) as [string, string][]).toString();
+    return `/knowledge${qs ? `?${qs}` : ""}#list`;
+  };
+  const chip = (label: string, active: boolean, to: string, testid?: string) => (
+    <Link key={to + label} className="chip" href={to} aria-current={active ? "true" : undefined} data-testid={testid}>{label}</Link>
+  );
+  const anyFilter = !!(listFilter.kind || listFilter.status || listFilter.customer);
   const filtered = !!(filter.kind || filter.author || filter.from || filter.to);
   const name = new Map(data.people.map((p) => [p.user_id, p.display_name]));
   const kq = d.kq;
@@ -193,7 +216,7 @@ function List({ d, lang, data, filter, bulk }: {
               <div className="bulk-bar">
                 <SelectAll label={kq.selectAll} />
                 <button className="btn small" name="action" value="publish">{kq.bulkPublish}</button>
-                <ConfirmButton label={kq.bulkArchive} confirmText={kq.bulkConfirmArchive} name="action" value="archive" cancelLabel={d.ui.confirmNo} />
+                <button className="btn ghost danger small" name="action" value="archive">{kq.bulkArchive}</button>
               </div>
               <ul className="rows">
                 {review.map((i) => {
@@ -227,9 +250,33 @@ function List({ d, lang, data, filter, bulk }: {
           {rows(recheck)}
         </section>
       )}
-      <section className="panel">
-        <h2>{d.kRecent}</h2>
-        {recent.length === 0 ? <p className="muted">{d.kEmpty}</p> : rows(recent)}
+      <section className="sheet" id="list">
+        <div className="sheet-head">
+          <h2>{d.kRecent} <span className="count" data-testid="k-count">{fmtNumber(recent.length, d.lang)}</span></h2>
+          {anyFilter && <Link className="btn quiet small" href="/knowledge#list">{kf.clear}</Link>}
+        </div>
+        <div className="k-filters" data-testid="k-filters">
+          <div className="chips" role="group" aria-label={kf.status}>
+            <span className="chip-label">{kf.status}</span>
+            {chip(kf.all, !listFilter.status, href({ st: undefined }))}
+            {(["confirmed", "unconfirmed", "draft"] as const).map((st) => chip(kf.status_[st], listFilter.status === st, href({ st }), `chip-st-${st}`))}
+          </div>
+          <div className="chips" role="group" aria-label={kf.kind}>
+            <span className="chip-label">{kf.kind}</span>
+            {chip(kf.all, !listFilter.kind, href({ kind: undefined }))}
+            {(["observation", "experience", "policy", "document_excerpt"] as const).map((k) => chip(d.kKind[k], listFilter.kind === k, href({ kind: k }), `chip-kind-${k}`))}
+          </div>
+          {custChips.length > 0 && (
+            <div className="chips" role="group" aria-label={kf.customer}>
+              <span className="chip-label">{kf.customer}</span>
+              {chip(kf.all, !listFilter.customer, href({ c: undefined }))}
+              {custChips.map((c) => chip(c.name, listFilter.customer === c.id, href({ c: c.id }), "chip-customer"))}
+            </div>
+          )}
+        </div>
+        {recent.length === 0
+          ? <div className="empty-state"><p>{anyFilter ? kf.none : d.kEmpty}</p></div>
+          : rows(recent)}
       </section>
     </>
   );
@@ -278,7 +325,7 @@ async function Detail({ sb, d, lang, member, id, error }: {
 
   return (
     <>
-      <p><Link href="/knowledge" data-testid="back-link"><span aria-hidden>{d.lang === "ar" ? "→" : "←"}</span> {d.kBack}</Link></p>
+      <p className="m0"><Link className="btn quiet small" href="/knowledge" data-testid="back-link"><span aria-hidden>{d.lang === "ar" ? "→" : "←"}</span> {d.kBack}</Link></p>
       <section className="panel">
         {item.status === "superseded" && (
           <p role="status" className="notice">
@@ -286,9 +333,9 @@ async function Detail({ sb, d, lang, member, id, error }: {
             {newer.data && <Link href={`/knowledge?item=${(newer.data as { id: string }).id}`}>{d.kSeeCurrent}</Link>}
           </p>
         )}
-        <h2 dir="auto">{localDigits(item.title, d.lang)}</h2>
+        <h1 className="k-item-title" dir="auto">{localDigits(item.title, d.lang)}</h1>
+        <p className="fact" dir="auto" data-testid="fact">{localDigits(item.content, d.lang)}</p>
         <Badges d={d} it={{ ...item, corrected: !!item.supersedes_id }} />
-        <p className="content" dir="auto">{localDigits(item.content, d.lang)}</p>
         {current && titleMismatch(item.title, item.content).length > 0 && (
           <p role="status" className="notice">{d.kMismatch.replace("{nums}", titleMismatch(item.title, item.content).join("، "))}</p>
         )}
@@ -327,7 +374,7 @@ async function Detail({ sb, d, lang, member, id, error }: {
               <form key={a} action={reviewKnowledge}>
                 <input type="hidden" name="id" value={item.id} />
                 {a === "archive"
-                  ? <ConfirmButton label={d.kActions.archive} confirmText={d.kConfirmArchive} name="action" value={a} cancelLabel={d.ui.confirmNo} />
+                  ? <button className="btn ghost danger small" name="action" value={a}>{d.kActions.archive}</button>
                   : <button className="btn small" name="action" value={a}>
                     {a === "verify" && item.verification === "verified" ? kq.reconfirm : d.kActions[a]}</button>}
               </form>
@@ -337,23 +384,24 @@ async function Detail({ sb, d, lang, member, id, error }: {
       </section>
 
       {canCorrect && (
-        <section className="panel">
-          <h2>{d.kCorrect}</h2>
+        <details className="panel correct" data-testid="correct">
+          <summary className="btn"><IconEdit />{d.kf.correct}</summary>
+          <h2 className="visually-hidden">{d.kCorrect}</h2>
           <CorrectForm d={d} id={item.id} content={item.content} policy={item.kind === "policy"} />
-        </section>
+        </details>
       )}
 
       {versions.length > 1 && (
         <section className="panel">
           <h2>{d.kHistory}</h2>
-          <ol className="rows">
+          <ol className="timeline" data-testid="timeline">
             {versions.map((v, i) => (
               <li key={v.id}>
-                <span className="grow" dir="auto">
+                <span className="block" dir="auto">
                   {v.id === id ? <b dir="auto">{localDigits(v.title, d.lang)}</b> : <Link href={`/knowledge?item=${v.id}`} dir="auto">{localDigits(v.title, d.lang)}</Link>}
                   <br /><span className="muted" dir="auto">{v.content.length > 200 ? v.content.slice(0, 199) + "…" : v.content}</span>
                 </span>
-                <span className="muted">{fmtDate(v.created_at, lang)}{d.sep}{i === 0 && v.status !== "superseded" ? d.kCurrent : d.kStatus[v.status]}</span>
+                <span className="muted block">{fmtDate(v.created_at, lang)}{d.sep}{i === 0 && v.status !== "superseded" ? d.kCurrent : d.kStatus[v.status]}</span>
               </li>
             ))}
           </ol>
