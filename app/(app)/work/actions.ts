@@ -8,7 +8,7 @@ import { fieldError, fieldQuery, parseDayInput, type FieldError } from "@/lib/fo
 // Authorization and state rules are enforced in the database functions; these only validate input.
 const KNOWN = [
   "forbidden", "stale_version", "invalid_transition", "invalid", "not_found", "not_editable",
-  "reason_required", "outcome_required", "next_action_required",
+  "reason_required", "outcome_required", "next_action_required", "account_required", "note_required",
 ] as const;
 export type WorkError = (typeof KNOWN)[number] | "failed";
 const errorCode = (message: string): WorkError => KNOWN.find((k) => message.includes(k)) ?? "failed";
@@ -28,7 +28,7 @@ const back = (path: string, result: { ok?: string; error?: string; field?: Field
   redirect(`${path}${path.includes("?") ? "&" : "?"}${q}`);
 };
 const field = (f: FormData, k: string) => (f.get(k) as string | null) ?? "";
-const BACK = ["/work", "/work?tab=opps", "/dashboard"];
+const BACK = ["/work", "/work?tab=opps", "/work?tab=requests", "/dashboard"];
 const backTo = (f: FormData) => (BACK.includes(field(f, "back")) ? field(f, "back") : "/work");
 
 // ───────────── tasks ─────────────
@@ -161,4 +161,49 @@ export async function moveStage(f: FormData) {
     p_id: v.id, p_version: version, p_stage: v.stage, p_reason: v.reason, p_outcome: v.outcome,
   });
   back(backTo(f), error ? { error: errorCode(error.message) } : { ok: "updated" });
+}
+
+// ───────────── requests (Phase 5) ─────────────
+
+const REQ_BACK = "/work?tab=requests";
+const requestSchema = z.object({
+  key: z.uuid(), kind: z.enum(["order", "service", "collection", "idea"]), account: z.union([z.uuid(), z.literal("")]),
+  title: z.string().trim().min(1).max(500), ...money, promised: day,
+});
+
+export async function createRequest(f: FormData) {
+  const p = requestSchema.safeParse(Object.fromEntries(
+    ["key", "kind", "account", "title", "value", "currency", "promised"].map((k) => [k, field(f, k)])));
+  if (!p.success) back(REQ_BACK, { field: fieldError(p.error.issues, ["promised"]) });
+  const v = p.data!;
+  if (v.kind !== "idea" && !v.account) back(REQ_BACK, { field: { field: "account", problem: "required" } });
+  if (v.kind === "collection") {
+    if (!v.value) back(REQ_BACK, { field: { field: "value", problem: "required" } });
+    if (!v.promised) back(REQ_BACK, { field: { field: "promised", problem: "required" } });
+  }
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("create_request", {
+    p_source_message_id: null, p_key: v.key, p_kind: v.kind, p_title: v.title, p_account_id: v.account || null,
+    p_details: {}, p_amount: v.kind === "collection" ? v.value : null,
+    p_currency: v.kind === "collection" ? (v.currency ?? "EGP") : null, p_promised_on: v.kind === "collection" ? v.promised : null,
+  });
+  back(REQ_BACK, error ? { error: errorCode(error.message) } : { ok: data?.duplicate ? "req_duplicate" : "req_created" });
+}
+
+const requestActionSchema = z.object({
+  id: z.uuid(), version: z.coerce.number().int().positive(), action: z.enum(["assign", "start", "complete", "reject"]),
+  note: opt(500), owner: z.union([z.uuid(), z.literal("")]),
+});
+
+export async function requestAction(f: FormData) {
+  const p = requestActionSchema.safeParse(Object.fromEntries(["id", "version", "action", "note", "owner"].map((k) => [k, field(f, k)])));
+  if (!p.success) back(REQ_BACK, { error: "invalid" });
+  const v = p.data!;
+  if (v.action === "reject" && !v.note) back(REQ_BACK, { field: { field: "note", problem: "required" } });
+  if (v.action === "assign" && !v.owner) back(REQ_BACK, { field: { field: "owner", problem: "required" } });
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("request_action", {
+    p_id: v.id, p_version: v.version, p_action: v.action, p_note: v.note, p_owner: v.owner || null,
+  });
+  back(REQ_BACK, error ? { error: errorCode(error.message) } : { ok: `req_${v.action}` });
 }

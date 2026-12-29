@@ -1,10 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cairoToday, findDate, formatDay, withoutPhrase } from "@/lib/domain/dates";
-import { normalNumber, parseMoney, parseQuantity, splitFollowUp, type Money, type WorkList } from "@/lib/domain/work";
+import {
+  matchPeople, normalNumber, parseMoney, parseQuantity, promisedAmount, serialIn, splitFollowUp,
+  type Money, type RequestKind, type WorkList,
+} from "@/lib/domain/work";
 import { numbersIn } from "@/lib/knowledge/consistency";
 import type { Lang } from "@/lib/i18n";
-import { W } from "./text";
+import { W, money } from "./text";
 
 export type Ctx = { workspaceId: string; userId: string; uiLang: Lang };
 
@@ -17,7 +20,11 @@ export type OpportunityCard = {
 export type TaskCard = { type: "task"; id: string; title: string; due_on: string | null; status: string; created?: true };
 export type ChoiceCard = { type: "choice"; pending_id: string; options: { value: string; label: string }[] };
 export type NoteCard = { type: "knowledge_draft"; id: string; title: string; status?: "draft" | "published"; kind?: string; created?: true };
-export type WorkCard = OpportunityCard | TaskCard | ChoiceCard | NoteCard;
+export type RequestCard = {
+  type: "request"; id: string; kind: RequestKind; title: string; status: string;
+  amount: number | null; currency: string | null; promised_on: string | null; account: string | null; created?: true;
+};
+export type WorkCard = OpportunityCard | TaskCard | ChoiceCard | NoteCard | RequestCard;
 export type WorkOutput = { status: "done" | "failed"; content: string; meta: { cards?: WorkCard[]; retry?: boolean; ai?: boolean } };
 
 /** Everything needed to create an opportunity; filled step by step through clarifications. */
@@ -36,11 +43,25 @@ export type OppDraft = {
   dueOptions: string[] | null;  // ambiguous date choices
 };
 /** pastOk: the member already chose to keep a date that has passed (item 14). */
-export type TaskDraft = { messageId: string; key: string; title: string; due: string | null; dueOptions: string[] | null; pastOk?: boolean };
+export type TaskDraft = {
+  messageId: string; key: string; title: string; due: string | null; dueOptions: string[] | null; pastOk?: boolean;
+  /** Phase 5: a task given to someone else (managers and admins). */
+  assigneeId?: string | null; assigneeName?: string | null;
+};
+/** Phase 5: an order, service request, collection promise or idea, filled step by step. */
+export type RequestDraft = {
+  messageId: string; key: string; kind: RequestKind; title: string;
+  accountId: string | null; accountName: string | null;
+  money: Money | null; due: string | null; dueOptions: string[] | null;
+  details: Record<string, string | number>;
+};
+type Option = { value: string; label: string };
 
 export type Pending =
   | { op: "opportunity"; need: "account" | "account_name" | "date"; draft: OppDraft; options?: { value: string; label: string }[]; lang: Lang }
-  | { op: "task"; need: "date"; draft: TaskDraft; options?: { value: string; label: string }[]; lang: Lang }
+  | { op: "task"; need: "date" | "assignee"; draft: TaskDraft; options?: { value: string; label: string }[]; lang: Lang }
+  | { op: "request"; need: "account" | "account_name" | "date" | "amount"; draft: RequestDraft; options?: Option[]; lang: Lang }
+  | { op: "accept"; need: "task"; options: Option[]; lang: Lang }
   | { op: "correct_number"; need: "target"; from: string; to: string; messageId: string; options: { value: string; label: string }[]; lang: Lang }
   | { op: "offer"; need: "record"; text: string; messageId: string; options: { value: string; label: string }[]; lang: Lang };
 
@@ -174,13 +195,144 @@ export async function finishTask(sb: SupabaseClient, d: TaskDraft, lang: Lang): 
     return ask(sb, d.messageId, { op: "task", need: "date", draft: { ...d, pastOk: true }, options, lang }, w.pastDate);
   }
   const { data, error } = await sb.rpc("create_task", {
-    p_source_message_id: d.messageId, p_key: d.key, p_title: d.title, p_assignee_id: null, p_due_on: d.due, p_opportunity_id: null,
+    p_source_message_id: d.messageId, p_key: d.key, p_title: d.title, p_assignee_id: d.assigneeId ?? null, p_due_on: d.due,
+    p_opportunity_id: null,
   });
+  if (error?.message.includes("forbidden") && d.assigneeName) return { status: "done", content: w.cannotAssignTo(d.assigneeName), meta: {} };
   if (error || !data) return failed(lang);
+  const day = d.due ? formatDay(d.due, lang) : null;
   return {
     status: "done",
-    content: w.taskSaved(d.title, d.due ? formatDay(d.due, lang) : null, data.duplicate),
+    content: d.assigneeId && d.assigneeName ? w.taskAssigned(d.assigneeName, d.title, day, data.duplicate) : w.taskSaved(d.title, day, data.duplicate),
     meta: { cards: [{ type: "task", id: data.id, title: d.title, due_on: d.due, status: data.status, created: true }] },
+  };
+}
+
+// ───────────────────────── Phase 5: tasks for someone else ─────────────────────────
+
+type Member = { user_id: string; display_name: string; role: string };
+
+async function activeMembers(sb: SupabaseClient): Promise<Member[] | null> {
+  const { data, error } = await sb.from("memberships").select("user_id, display_name, role").eq("active", true);
+  return error ? null : (data as Member[]);
+}
+
+/** «مهمة لأحمد: …»: a manager or admin gives a task to someone; an employee is told how it works. */
+export async function assignTask(
+  sb: SupabaseClient, ctx: Ctx, messageId: string, body: string, who: string, lang: Lang,
+): Promise<WorkOutput> {
+  const w = W[lang];
+  const people = await activeMembers(sb);
+  if (!people) return failed(lang);
+  const me = people.find((p) => p.user_id === ctx.userId);
+  const found = matchPeople(people, who);
+  // «task for tomorrow: …» is not a person: a task for the sender, with that date.
+  if (!found.length && findDate(who, cairoToday())) return finishTask(sb, draftTask(messageId, "task", body, `${who} ${body}`), lang);
+  if (found.length === 1 && found[0].user_id === ctx.userId) return finishTask(sb, draftTask(messageId, "task", body), lang);
+  if (me?.role === "employee") return { status: "done", content: w.cannotAssign, meta: {} };
+  if (!found.length) return { status: "done", content: w.noPerson(who), meta: {} };
+  const d = draftTask(messageId, "task", body);
+  if (found.length > 1) {
+    const options = found.slice(0, 5).map((p) => ({ value: `member:${p.user_id}`, label: p.display_name }));
+    return ask(sb, messageId, { op: "task", need: "assignee", draft: d, options, lang }, w.whichPerson);
+  }
+  return finishTask(sb, { ...d, assigneeId: found[0].user_id, assigneeName: found[0].display_name }, lang);
+}
+
+/** «قبلت المهمة»: accept the one task waiting for the sender, or ask which. */
+export async function acceptTask(sb: SupabaseClient, ctx: Ctx, messageId: string, lang: Lang): Promise<WorkOutput> {
+  const w = W[lang];
+  const { data, error } = await sb.from("tasks").select("id, title, version").eq("assignee_id", ctx.userId)
+    .eq("status", "pending_ack").order("created_at", { ascending: true }).limit(6);
+  if (error) return failed(lang);
+  const waiting = (data ?? []) as { id: string; title: string; version: number }[];
+  if (!waiting.length) return { status: "done", content: w.nothingToAccept, meta: {} };
+  if (waiting.length === 1) return acknowledge(sb, waiting, lang);
+  const options = [
+    ...waiting.slice(0, 5).map((t) => ({ value: `task:${t.id}:${t.version}`, label: t.title.slice(0, 80) })),
+    { value: "all", label: w.acceptAll },
+  ];
+  return ask(sb, messageId, { op: "accept", need: "task", options, lang }, w.whichTask);
+}
+
+async function acknowledge(sb: SupabaseClient, tasks: { id: string; title: string; version: number }[], lang: Lang): Promise<WorkOutput> {
+  const w = W[lang];
+  const ok: string[] = [];
+  for (const t of tasks) {
+    const { error } = await sb.rpc("task_action", { p_id: t.id, p_version: t.version, p_action: "acknowledge", p_note: null, p_due_on: null });
+    if (!error) ok.push(t.title);
+  }
+  if (!ok.length) return failed(lang);
+  return { status: "done", content: w.accepted(ok), meta: {} };
+}
+
+// ───────────────────────── Phase 5: requests ─────────────────────────
+
+/** Build a request from the user's words: customer from the directory, amount and date for a promise. */
+export async function draftRequest(
+  sb: SupabaseClient, messageId: string, key: string, kind: RequestKind, body: string,
+): Promise<RequestDraft | null> {
+  const hits = kind === "idea" ? [] : await matchDirectory(sb, body);
+  if (!hits) return null;
+  const accounts = hits.filter((h) => h.kind === "account");
+  const top = accounts.filter((a) => a.match_length === accounts[0]?.match_length);
+  const product = hits.find((h) => h.kind === "product");
+  const date = kind === "collection" ? findDate(body, cairoToday()) : null;
+  const details: Record<string, string | number> = {};
+  if (kind === "order") {
+    const qty = parseQuantity(body);
+    if (qty) details.quantity = qty;
+    if (product) details.product = product.name;
+  }
+  if (kind === "service") {
+    const serial = serialIn(body);
+    if (serial) details.serial = serial;
+    if (product) details.device = product.name;
+  }
+  return {
+    messageId, key, kind, title: body,
+    accountId: top.length === 1 ? top[0].id : null, accountName: top.length === 1 ? top[0].name : null,
+    money: kind === "collection" ? promisedAmount(body) : null,
+    due: date?.kind === "date" ? date.date : null,
+    dueOptions: date?.kind === "ambiguous" ? date.options : null,
+    details,
+  };
+}
+
+/** Ask for what is missing, or record the request exactly once. */
+export async function finishRequest(sb: SupabaseClient, d: RequestDraft, lang: Lang): Promise<WorkOutput> {
+  const w = W[lang];
+  if (d.kind !== "idea" && !d.accountId) {
+    const hits = ((await matchDirectory(sb, d.title)) ?? []).filter((h) => h.kind === "account");
+    const options = hits.slice(0, 4).map((h) => ({ value: `account:${h.id}`, label: h.name }));
+    if (!options.length) return ask(sb, d.messageId, { op: "request", need: "account_name", draft: d, lang }, w.whichCustomer(d.kind));
+    return ask(sb, d.messageId, { op: "request", need: "account", draft: d, options, lang }, w.whichAccountOrType);
+  }
+  if (d.kind === "collection") {
+    if (!d.money) return ask(sb, d.messageId, { op: "request", need: "amount", draft: d, lang }, w.howMuch);
+    if (d.dueOptions) {
+      const options = d.dueOptions.map((iso) => ({ value: `date:${iso}`, label: formatDay(iso, lang) }));
+      return ask(sb, d.messageId, { op: "request", need: "date", draft: d, options, lang }, w.whichDate);
+    }
+    if (!d.due) return ask(sb, d.messageId, { op: "request", need: "date", draft: d, lang }, w.whenPromised);
+  }
+  const { data, error } = await sb.rpc("create_request", {
+    p_source_message_id: d.messageId, p_key: d.key, p_kind: d.kind, p_title: d.title, p_account_id: d.accountId,
+    p_details: d.details, p_amount: d.money?.value ?? null, p_currency: d.money?.currency ?? null, p_promised_on: d.due,
+  });
+  if (error || !data) return failed(lang);
+  const day = d.due ? formatDay(d.due, lang) : null;
+  const lines = d.kind === "collection"
+    ? [w.promiseSaved(d.accountName ?? "", money(d.money, lang) ?? "", day ?? "", data.duplicate), w.promiseIsNotReceipt]
+    : [w.requestSaved(d.kind, d.accountName, d.title, data.duplicate)];
+  lines.push(data.owner_name ? w.routedTo(data.owner_name) : w.waitsForOwner);
+  return {
+    status: "done",
+    content: lines.join("\n"),
+    meta: { cards: [{
+      type: "request", id: data.id, kind: d.kind, title: d.title, status: data.status, amount: d.money?.value ?? null,
+      currency: d.money?.currency ?? null, promised_on: d.due, account: d.accountName, created: true,
+    }] },
   };
 }
 
@@ -431,6 +583,10 @@ export function answerFor(p: Pending, text: string, choice?: string): string | n
     const d = findDate(t, cairoToday());
     return d?.kind === "date" ? `date:${d.date}` : null;
   }
+  if (p.need === "amount") {
+    const m = promisedAmount(t) ?? (/^[\d٠-٩][\d٠-٩,٬.]*$/u.test(t) ? promisedAmount(`يحول ${t}`) : null);
+    return m ? `amount:${m.value}:${m.currency}` : null;
+  }
   if ((p.need === "account_name" || p.need === "account") && t.length <= 80 && t.split(/\s+/).length <= 6 && !/[؟?]/.test(t))
     return `name:${t}`;
   return null;
@@ -457,7 +613,40 @@ export async function resume<T = WorkOutput>(
   }
   if (p.op === "correct_number") return applyCorrection(sb, answer, p.from, p.to, p.messageId, p.lang);
   if (p.op === "task") {
+    if (answer.startsWith("member:")) {
+      const label = p.options?.find((o) => o.value === answer)?.label ?? null;
+      return finishTask(sb, { ...p.draft, assigneeId: answer.slice(7), assigneeName: label }, p.lang);
+    }
     return answer.startsWith("date:") ? finishTask(sb, { ...p.draft, due: answer.slice(5), dueOptions: null }, p.lang) : null;
+  }
+  if (p.op === "accept") {
+    const all = p.options.filter((o) => o.value.startsWith("task:"));
+    const picked = answer === "all" ? all : all.filter((o) => o.value === answer);
+    if (!picked.length) return null;
+    return acknowledge(sb, picked.map((o) => {
+      const [, id, version] = o.value.split(":");
+      return { id, version: Number(version), title: o.label };
+    }), p.lang);
+  }
+  if (p.op === "request") {
+    const r = { ...p.draft };
+    if (answer.startsWith("date:")) { r.due = answer.slice(5); r.dueOptions = null; }
+    else if (answer.startsWith("amount:")) {
+      const [, value, currency] = answer.split(":");
+      r.money = { value: Number(value), currency: currency as Money["currency"] };
+    } else if (answer.startsWith("account:")) {
+      const { data: a } = await sb.from("accounts").select("id, name").eq("id", answer.slice(8)).maybeSingle();
+      if (!a) return { status: "done", content: w.errors.not_found, meta: {} };
+      r.accountId = a.id; r.accountName = a.name;
+    } else if (answer.startsWith("name:")) {
+      const { data: a, error: aErr } = await sb.rpc("create_account", { p_name: answer.slice(5), p_aliases: [], p_location: null });
+      if (aErr || !a) return failed(p.lang);
+      r.accountId = a.id; r.accountName = a.name;
+      const out = await finishRequest(sb, r, p.lang);
+      if (!a.duplicate) out.content = `${w.accountCreated(a.name)}\n${out.content}`;
+      return out;
+    } else return null;
+    return finishRequest(sb, r, p.lang);
   }
   const d = { ...p.draft };
   if (answer.startsWith("date:")) { d.due = answer.slice(5); d.dueOptions = null; }

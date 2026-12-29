@@ -15,6 +15,16 @@ export default async function ChatPage() {
     .order("created_at", { ascending: false })
     .limit(30);
   const initial = ((data ?? []) as ChatMessage[]).reverse();
+  // Phase 5: a task card in a notice shows the task as it is now (accepted elsewhere → no «قبلت» button).
+  const waiting = initial.flatMap((m) => (m.author === "system" ? m.meta?.cards ?? [] : []))
+    .filter((c) => c.type === "task" && c.status === "pending_ack" && c.id).map((c) => c.id!);
+  if (waiting.length) {
+    const { data: now } = await sb.from("tasks").select("id, status").in("id", waiting);
+    const status = new Map((now ?? []).map((x) => [x.id as string, x.status as string]));
+    for (const m of initial) for (const c of m.meta?.cards ?? []) {
+      if (c.type === "task" && c.id && waiting.includes(c.id)) c.status = status.get(c.id) ?? "cancelled";
+    }
+  }
   // Everyone is told when the smart assistant is not set up, with what still works (no technical reason).
   // Admins already get the full banner (with the reason and a link to Settings) from the layout: one banner, not two.
   const member = await currentMember();

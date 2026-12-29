@@ -29,5 +29,6 @@ export function quickChips(c: ChipContext): Chip[] {
 export function editHref(type: string, id: string): string {
   if (type === "task") return `/work#task-${id}`;
   if (type === "opportunity") return `/work?tab=opps#opp-${id}`;
+  if (type === "request") return `/work?tab=requests#req-${id}`;
   return `/knowledge?item=${id}`;
 }

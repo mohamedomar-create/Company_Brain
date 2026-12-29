@@ -60,6 +60,28 @@ export const W = {
       (late ? ` وفيه ${num(late, "ar")} متأخرة من قبل كده.` : ""),
     noOverdue: "مفيش مهام متأخرة.",
     overdueHeader: (n: number) => `فيه ${n} مهمة متأخرة:`,
+    // Phase 5
+    cannotAssign: "تقدر تسجل مهام لنفسك. المدير أو الأدمن هو اللي يدي مهمة لحد تاني.",
+    cannotAssignTo: (n: string) => `مش مسموح لك تدي مهمة لـ ${n}. المدير بيدي مهام لفريقه بس.`,
+    noPerson: (n: string) => `مالقيتش حد اسمه «${n}» في الشركة. اكتب الاسم زي ما هو في قايمة الأعضاء.`,
+    whichPerson: "تقصد مين؟",
+    taskAssigned: (n: string, t: string, day: string | null, dup: boolean) =>
+      `${dup ? "المهمة دي اتبعتت قبل كده" : `تمام، بعت لـ ${n} مهمة`}: «${t}»${day ? ` — ميعادها ${day}` : " — من غير ميعاد"}. هيوصله إشعار ويأكد إنه استلمها.`,
+    nothingToAccept: "مفيش مهام مستنية تأكيدك.",
+    whichTask: "أنهي مهمة قبلتها؟",
+    acceptAll: "كلهم",
+    accepted: (titles: string[]) => titles.length === 1 ? `تمام، قبلت المهمة: «${titles[0]}».` : `تمام، قبلت ${num(titles.length, "ar")} مهام.`,
+    whichCustomer: (k: string) => k === "collection" ? "الوعد ده من أنهي عميل؟ اكتب اسم العميل." : "الطلب ده لأنهي عميل؟ اكتب اسم العميل.",
+    howMuch: "المبلغ كام؟",
+    whenPromised: "وعد يحول إمتى؟ اكتب اليوم.",
+    promiseSaved: (acc: string, amount: string, day: string, dup: boolean) =>
+      `${dup ? "الوعد ده متسجل قبل كده" : "تمام، سجلت وعد"}: ${acc} هيحول ${amount} يوم ${day}.`,
+    promiseIsNotReceipt: "ده وعد بالدفع، مش تحصيل ولا قيد في الحسابات. هفكرك بيه في ملخص الصبح يومها.",
+    requestSaved: (k: string, acc: string | null, t: string, dup: boolean) =>
+      `${dup ? "الطلب ده متسجل قبل كده" : `تمام، سجلت ${({ order: "طلب توريد", service: "طلب صيانة", idea: "فكرة", collection: "وعد دفع" } as Record<string, string>)[k]}`}` +
+      `${acc ? ` لـ ${acc}` : ""}: «${t}».`,
+    routedTo: (n: string) => `راح لـ ${n}.`,
+    waitsForOwner: "لسه محدش مسؤول عن النوع ده من الطلبات — الأدمن هيحدد مين يستلمه.",
     errors: {
       stale_version: "حد عدل الفرصة دي في نفس الوقت. افتحها تاني وجرب.",
       forbidden: "مش مسموح لك تعمل ده.",
@@ -116,6 +138,28 @@ export const W = {
       (late ? ` ${late} more ${late === 1 ? "is" : "are"} overdue.` : ""),
     noOverdue: "No overdue tasks.",
     overdueHeader: (n: number) => `${n} overdue task${n === 1 ? "" : "s"}:`,
+    // Phase 5
+    cannotAssign: "You can record tasks for yourself. A manager or admin gives tasks to other people.",
+    cannotAssignTo: (n: string) => `You can't give ${n} a task. Managers give tasks to their own team.`,
+    noPerson: (n: string) => `I couldn't find “${n}” in the company. Write the name as it appears in the member list.`,
+    whichPerson: "Who do you mean?",
+    taskAssigned: (n: string, t: string, day: string | null, dup: boolean) =>
+      `${dup ? "That task was already sent" : `Done — sent ${n} a task`}: “${t}”${day ? ` — due ${day}` : " — no due date"}. They'll be notified and asked to accept it.`,
+    nothingToAccept: "No tasks are waiting for you to accept.",
+    whichTask: "Which task are you accepting?",
+    acceptAll: "All of them",
+    accepted: (titles: string[]) => titles.length === 1 ? `Done — you accepted: “${titles[0]}”.` : `Done — you accepted ${titles.length} tasks.`,
+    whichCustomer: (k: string) => k === "collection" ? "Which customer made this promise? Type the customer's name." : "Which customer is this request for? Type the customer's name.",
+    howMuch: "How much?",
+    whenPromised: "When did they promise to pay? Type the day.",
+    promiseSaved: (acc: string, amount: string, day: string, dup: boolean) =>
+      `${dup ? "That promise was already recorded" : "Done — promise recorded"}: ${acc} will pay ${amount} on ${day}.`,
+    promiseIsNotReceipt: "This is a promise to pay, not a payment received or an accounting entry. I'll remind you in that morning's summary.",
+    requestSaved: (k: string, acc: string | null, t: string, dup: boolean) =>
+      `${dup ? "That request was already recorded" : `Done — ${({ order: "order request", service: "service request", idea: "idea", collection: "payment promise" } as Record<string, string>)[k]} recorded`}` +
+      `${acc ? ` for ${acc}` : ""}: “${t}”.`,
+    routedTo: (n: string) => `Sent to ${n}.`,
+    waitsForOwner: "Nobody handles this kind of request yet — an admin will choose who takes it.",
     errors: {
       stale_version: "Someone changed this at the same time. Reopen it and try again.",
       forbidden: "You're not allowed to do that.",

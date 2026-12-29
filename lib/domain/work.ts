@@ -3,14 +3,29 @@ import { normalizeForMatch } from "./dates";
 /** Work commands understood without any AI call. */
 export type WorkCommand =
   | { type: "opportunity"; body: string }
-  | { type: "task"; body: string }
+  | { type: "task"; body: string; assignee?: string }
   | { type: "list"; list: WorkList }
+  /** Phase 5: a small fixed request: order, service, collection promise, idea. */
+  | { type: "request"; kind: RequestKind; body: string }
+  /** Phase 5: «قبلت المهمة»: the assignee accepts a task given to them. */
+  | { type: "accept" }
   /** «مش ٤٥ يوم، هي ٣٠»: a number the user just said or saw is wrong. Numbers as Latin digit strings. */
   | { type: "correct"; from: string; to: string };
 
 const OPP = /^(?:فرص[ةه]|opportunity|opp)\s*[:：\-–]+\s*([\s\S]+)$/iu;
 const TASK = /^(?:مهم[ةه]|task|todo)\s*[:：\-–]+\s*([\s\S]+)$/iu;
 const REMIND = /^(?:فك[ّ]?رني|ذك[ّ]?رني|remind me(?:\s+to)?)\s+([\s\S]+)$/iu;
+// «مهمة لأحمد: …», «مهمه لـ سارة: …», «task for Ahmed: …»
+const TASK_FOR = /^(?:مهم[ةه]|task|todo)\s+(?:لـ\s*|ل(?=\S)|for\s+)([^:：\n]{1,40}?)\s*[:：]+\s*([\s\S]+)$/iu;
+const REQUESTS: [RequestKind, RegExp][] = [
+  ["service", /^(?:طلب\s+صيان[ةه]|صيان[ةه]|service(?:\s+request)?)\s*[:：\-–]+\s*([\s\S]+)$/iu],
+  ["order", /^(?:طلب(?:\s+توريد)?|order)\s*[:：\-–]+\s*([\s\S]+)$/iu],
+  ["collection", /^(?:تحصيل|collection)\s*[:：\-–]+\s*([\s\S]+)$/iu],
+  ["idea", /^(?:فكر[ةه]|idea)\s*[:：\-–]+\s*([\s\S]+)$/iu],
+];
+const ACCEPT = /^(?:قبلت|استلمت|accept(?:ed)?)(?:\s+(?:المهم[ةه]|المهام|the\s+task|task))?\s*[.!]*$/iu;
+// A customer's promise to pay: «العميل وعد يحول ٣٠٠ ألف الأحد», «promised to pay 50k on Sunday».
+const PROMISE = /(?:وعد(?:ت|نا)?\s+(?:إن[ّ]?ه\s+|ان[ّ]?ه\s+)?(?:ي|ت|هي)?(?:حول|دفع|سدد)|(?:^|\s)(?:هيحول|هيدفع|هيسدد|هتحول|هتدفع)|promised\s+to\s+(?:pay|transfer)|will\s+(?:pay|transfer))/iu;
 // A whole number (never part of a longer one), optionally with a decimal part.
 const NUM = "[\\d٠-٩]+(?:[.٫][\\d٠-٩]+)?(?![\\d٠-٩])";
 const CORRECT_HEAD = new RegExp(`^(?:لا[،,]?\\s+)?مش\\s+(${NUM})`, "u");
@@ -48,10 +63,25 @@ const LISTS: Record<string, WorkList> = {
 };
 
 
+export type RequestKind = "order" | "service" | "collection" | "idea";
+
 export function parseWorkCommand(input: string): WorkCommand | null {
   const text = input.trim();
   const opp = text.match(OPP);
   if (opp?.[1].trim()) return { type: "opportunity", body: opp[1].trim() };
+  const forWho = text.match(TASK_FOR);
+  if (forWho?.[2].trim()) {
+    const who = forWho[1].trim();
+    // «مهمة لنفسي» / «task for me» is a task for the sender.
+    if (/^(?:نفسي|ي|me|myself)$/iu.test(who)) return { type: "task", body: forWho[2].trim() };
+    return { type: "task", body: forWho[2].trim(), assignee: who };
+  }
+  for (const [kind, re] of REQUESTS) {
+    const m = text.match(re);
+    if (m?.[1].trim()) return { type: "request", kind, body: m[1].trim() };
+  }
+  if (ACCEPT.test(text)) return { type: "accept" };
+  if (PROMISE.test(text) && promisedAmount(text)) return { type: "request", kind: "collection", body: text };
   const task = text.match(TASK) ?? text.match(REMIND);
   if (task?.[1].trim()) return { type: "task", body: task[1].trim() };
   const fix = parseCorrection(text);
@@ -86,6 +116,23 @@ export function parseMoney(text: string): Money | null {
   if (mult === "مليون" || mult === "m") value *= 1_000_000;
   const currency = /دولار|usd|\$/.test(c) ? "USD" : /يورو|eur|€/.test(c) ? "EUR" : "EGP";
   return { value, currency };
+}
+
+/**
+ * The amount of a promise to pay. With no currency named, a promised sum is in pounds (EGP):
+ * «وعد يحول ٣٠٠ ألف» = 300,000 EGP. Only a number with «ألف/مليون», or right after the verb, counts.
+ */
+export function promisedAmount(text: string): Money | null {
+  const money = parseMoney(text);
+  if (money) return money;
+  const t = normalizeForMatch(text).replace(/٫/g, ".").replace(/٬/g, ",");
+  const m = t.match(/(\d[\d,]*(?:\.\d+)?)\s*(الف|مليون|k|m)(?![\p{L}])/u)
+    ?? t.match(/(?:يحول|يدفع|يسدد|تحول|تدفع|هيحول|هيدفع|pay|transfer)\s+(\d[\d,]*(?:\.\d+)?)()(?![\d\p{L}])/u);
+  if (!m) return null;
+  let value = Number(m[1].replace(/,/g, ""));
+  if (m[2] === "الف" || m[2] === "k") value *= 1000;
+  if (m[2] === "مليون" || m[2] === "m") value *= 1_000_000;
+  return isFinite(value) && value > 0 ? { value, currency: "EGP" } : null;
 }
 
 /**
@@ -140,4 +187,46 @@ export function taskActions(status: TaskStatus, viewer: { isAssignee: boolean; i
   if (viewer.isAssignee && (status === "open" || status === "in_progress")) out.push("complete");
   if (viewer.isCreator || (viewer.canManage && !viewer.isAssignee)) out.push("cancel");
   return out;
+}
+
+// ───────────── Phase 5: people and requests ─────────────
+
+export type Person = { user_id: string; display_name: string };
+
+/**
+ * Members a name in a message can mean: the exact full name wins; otherwise everyone whose name
+ * starts with it or has it as one of its words («أحمد» → «أحمد سمير», «Ahmed Ali»). Case, hamza
+ * and ة/ه don't matter.
+ */
+export function matchPeople<T extends Person>(people: T[], name: string): T[] {
+  const q = normalizeForMatch(name).replace(/^(?:م\/|مستر\s|استاذ\s|د\/|dr\.?\s|mr\.?\s|ms\.?\s)\s*/u, "").trim();
+  if (!q) return [];
+  const norm = (p: T) => normalizeForMatch(p.display_name).trim();
+  const exact = people.filter((p) => norm(p) === q);
+  if (exact.length) return exact;
+  return people.filter((p) => {
+    const n = norm(p);
+    return n.startsWith(`${q} `) || n.split(/[\s._-]+/u).includes(q) || n.startsWith(q);
+  });
+}
+
+export const REQUEST_KINDS: RequestKind[] = ["order", "service", "collection", "idea"];
+export type RequestStatus = "draft" | "submitted" | "assigned" | "in_progress" | "completed" | "rejected";
+export type RequestAction = "assign" | "start" | "complete" | "reject";
+
+/** Request buttons for the viewer (mirrors request_action). */
+export function requestActions(status: RequestStatus, viewer: { isOwner: boolean; isAdmin: boolean }): RequestAction[] {
+  if (status === "completed" || status === "rejected") return [];
+  const out: RequestAction[] = [];
+  if (viewer.isAdmin && (status === "draft" || status === "submitted" || status === "assigned")) out.push("assign");
+  if (viewer.isOwner && status === "assigned") out.push("start");
+  if (viewer.isOwner && (status === "assigned" || status === "in_progress")) out.push("complete");
+  if (viewer.isOwner || viewer.isAdmin) out.push("reject");
+  return out;
+}
+
+/** A serial number written in a service request: «سيريال SN-123», «serial: AB12». */
+export function serialIn(text: string): string | null {
+  const m = text.match(/(?:serial|s\/n|سيريال|رقم\s+(?:مسلسل|سيريال))\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-/]{2,39})/iu);
+  return m ? m[1] : null;
 }

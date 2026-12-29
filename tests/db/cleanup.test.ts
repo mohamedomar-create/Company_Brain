@@ -13,6 +13,8 @@ let s: Seed;
 let realUser: string;
 let realNote: string;
 let markedNote: string;
+let realReq: string;
+let testReq: string;
 
 async function note(uid: string, content: string) {
   const p = await asUser(db, uid, () => rpc<{ message_id: string }>(db, "post_message", [`c-${randomUUID()}`, `سجل معلومة: ${content}`]));
@@ -45,6 +47,11 @@ beforeAll(async () => {
   markedNote = await note(realUser, `ملاحظة تجربة (اختبار ${Date.now()})`);
   await note(s.empA, "مسودة من حساب اختبار");
   await note(s.adminB, "ملاحظة في شركة الاختبار");
+  // Phase 5: a real person's request handled by a test account, and a test account's own request.
+  const acc = (await asUser(db, realUser, () => rpc<{ id: string }>(db, "create_account", [`عميل حقيقي ${randomUUID().slice(0, 6)}`, []]))).id;
+  await asUser(db, realUser, () => rpc(db, "set_request_route", ["order", s.empA2]));
+  realReq = (await asUser(db, realUser, () => rpc<{ id: string }>(db, "create_request", [null, randomUUID(), "order", "٥ أجهزة", acc, {}, null, null, null]))).id;
+  testReq = (await asUser(db, s.empA, () => rpc<{ id: string }>(db, "create_request", [null, randomUUID(), "order", "طلب اختبار", acc, {}, null, null, null]))).id;
 });
 afterAll(async () => db.end());
 
@@ -70,7 +77,11 @@ describe("cleanup-test-data.sql", () => {
       real: await count("select count(*) n from public.knowledge_items where id = $1", [realNote]),
       realUser: await count("select count(*) n from public.memberships where user_id = $1 and active", [realUser]),
       wsA: await count("select count(*) n from public.workspaces where id = $1", [s.wsA]),
+      testReq: await count("select count(*) n from public.requests where id = $1", [testReq]),
+      realReqWaiting: await count("select count(*) n from public.requests where id = $1 and owner_id is null and status = 'submitted'", [realReq]),
+      routes: await count("select count(*) n from public.request_routes where workspace_id = $1", [s.wsA]),
     }));
-    expect(seen).toEqual({ users: 0, members: 0, invites: 0, wsB: 0, testEvents: 0, marked: 0, real: 1, realUser: 1, wsA: 1 });
+    expect(seen).toEqual({ users: 0, members: 0, invites: 0, wsB: 0, testEvents: 0, marked: 0, real: 1, realUser: 1, wsA: 1,
+      testReq: 0, realReqWaiting: 1, routes: 0 });
   });
 });

@@ -41,7 +41,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const today = cairoToday();
   const since = `${addDays(today, -56)}T00:00:00Z`;
 
-  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ, review, changesQ] = await Promise.all([
+  const [tasksQ, oppsQ, notesQ, accountsQ, productsQ, peopleQ, pipeQ, review, changesQ, requestsQ] = await Promise.all([
     sb.from("tasks").select("id, title, due_on, status, version, assignee_id, creator_id, opportunity_id, updated_at, done_at")
       .or(`status.in.(pending_ack,open,in_progress),done_at.gte.${since}`).limit(2000),
     sb.from("opportunities").select(`${OPP_COLS}, account_id, product_id, created_at`).limit(2000),
@@ -53,7 +53,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     sb.rpc("pipeline_summary"),
     loadReviewQueue<DNote>(sb),
     sb.rpc("week_changes"),
+    // Phase 5: open requests this person can see (RLS: theirs, their team's; admins: everyone's).
+    sb.from("requests").select("kind, status, owner_id, promised_on").in("status", ["draft", "submitted", "assigned", "in_progress"]).limit(2000),
   ]);
+  const openRequests = (requestsQ.data ?? []) as { kind: string; status: string; owner_id: string | null; promised_on: string | null }[];
   const tasks = (tasksQ.data ?? []) as DTask[];
   const opps = (oppsQ.data ?? []) as unknown as (DOpp & OppRow)[];
   const notes = (notesQ.data ?? []) as DNote[];
@@ -95,6 +98,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     overdue: f.overdue.length, review: f.drafts.length, stale: f.stale.length, isAdmin,
     mineToday: mine.filter((x) => ["open", "in_progress"].includes(x.status) && x.due_on === today).length,
     pendingAck: mine.filter((x) => x.status === "pending_ack").length,
+    lateCollections: openRequests.filter((r) => r.kind === "collection" && r.promised_on && r.promised_on < today).length,
+    myRequests: openRequests.filter((r) => r.owner_id === member.userId && ["assigned", "in_progress"].includes(r.status)).length,
+    unrouted: openRequests.filter((r) => !r.owner_id).length,
   });
   const decisions = f.overdue.length + f.stale.length + (isAdmin ? f.drafts.length : 0);
   const assignable = team.filter((p) => p.active && p.user_id !== member.userId);

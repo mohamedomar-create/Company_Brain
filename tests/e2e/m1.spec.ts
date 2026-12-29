@@ -115,7 +115,7 @@ test("settings are admin-only and show the AI budget", async ({ page, browser })
   await login(page.request, ADMIN_A);
   await page.goto("/admin");
   await expect(page.getByRole("heading", { name: "ميزانية الذكاء الاصطناعي (الشهر ده)" })).toBeVisible();
-  await expect(page.getByText("E2E Employee A")).toBeVisible();
+  await expect(page.getByText(/E2E Employee A · /)).toBeVisible();
 
   const ctx = await browser.newContext();
   const emp = await ctx.newPage();

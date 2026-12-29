@@ -5,7 +5,8 @@ import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStor
 import type { Dict } from "@/lib/i18n";
 import { cairoDate, fmtDate, fmtMoney as money, fmtNumber, fmtTime, localDigits } from "@/lib/format";
 import { editHref, quickChips, type ChipKey } from "@/lib/chat/ui";
-import { IconBook, IconBriefcase, IconEdit, IconMic, IconSend, IconStop, IconUndo, IconWifiOff, IconWork } from "@/components/icons";
+import { noticeLines, type Notice } from "@/lib/chat/notice";
+import { IconBook, IconBriefcase, IconCheck, IconChat, IconEdit, IconMic, IconSend, IconStop, IconUndo, IconWifiOff, IconWork } from "@/components/icons";
 
 type Card = {
   type: string; id?: string; title?: string; reason?: string; date?: string; who?: string; undone?: boolean;
@@ -13,6 +14,8 @@ type Card = {
   // work cards
   description?: string; quantity?: number | null; value?: number | null; currency?: string | null; stage?: string;
   due_on?: string | null; pending_id?: string; options?: { value: string; label: string }[]; created?: boolean;
+  // request cards (Phase 5)
+  amount?: number | null; promised_on?: string | null; account?: string | null;
 };
 type Choice = { pendingId: string; value: string };
 export type ChatMessage = {
@@ -20,7 +23,7 @@ export type ChatMessage = {
   author: "user" | "brain" | "system";
   content: string;
   status: "processing" | "done" | "failed";
-  meta: { cards?: Card[]; retry?: boolean };
+  meta: { cards?: Card[]; retry?: boolean; notice?: Notice };
   client_key: string;
   reply_to: string | null;
   created_at: string;
@@ -34,7 +37,7 @@ const readPending = (): Pending[] => {
   try { return JSON.parse(localStorage.getItem(PENDING_KEY) ?? "[]"); } catch { return []; }
 };
 const writePending = (p: Pending[]) => localStorage.setItem(PENDING_KEY, JSON.stringify(p));
-const MADE = new Set(["task", "opportunity", "knowledge_draft"]);
+const MADE = new Set(["task", "opportunity", "knowledge_draft", "request"]);
 
 // Connection state, read without a hydration mismatch (the server always says "online").
 const onlineSubscribe = (cb: () => void) => {
@@ -60,6 +63,7 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
   const [messages, setMessages] = useState<Local[]>(initial);
   const [text, setText] = useState("");
   const [undo, setUndo] = useState<Record<string, UndoState>>({});
+  const [accepted, setAccepted] = useState<Record<string, "busy" | "done" | "failed">>({});
   const [listening, setListening] = useState(false);
   const [micError, setMicError] = useState(false);
   const [restored, setRestored] = useState(0); // bumps when messages kept on the device are put back after a reload
@@ -176,6 +180,20 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
     }
   }
 
+  // Phase 5: «قبلت» on a task someone sent you, right in the chat.
+  async function acceptTask(id: string) {
+    setAccepted((a) => ({ ...a, [id]: "busy" }));
+    try {
+      const res = await fetch("/api/chat/accept", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }),
+      });
+      if (res.status === 401) { router.push("/login"); return; }
+      setAccepted((a) => ({ ...a, [id]: res.ok ? "done" : "failed" }));
+    } catch {
+      setAccepted((a) => ({ ...a, [id]: "failed" }));
+    }
+  }
+
   function chip(key: ChipKey, mode: "send" | "prefill") {
     const send: Partial<Record<ChipKey, string>> = { tasks: d.qaTasks, opps: d.qaOpps, help: d.qaHelp };
     const prefill: Partial<Record<ChipKey, string>> = { note: d.qaNotePrefill, newTask: c.taskPrefill, newOpp: c.oppPrefill };
@@ -218,16 +236,24 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
   const made = (card: Card) => {
     const id = card.id!;
     const st = card.undone ? "done" : undo[id];
-    const Icon = card.type === "task" ? IconWork : card.type === "opportunity" ? IconBriefcase : IconBook;
+    const Icon = card.type === "task" ? IconWork : card.type === "opportunity" ? IconBriefcase : card.type === "request" ? IconChat : IconBook;
+    const rq = d.rq;
     const meta = card.type === "task"
       ? (card.due_on ? fmtDay(card.due_on) : d.w.noDue)
+      : card.type === "request"
+        ? [rq.kind[card.kind as keyof typeof rq.kind] ?? "", card.account ?? "",
+          card.amount != null && card.currency ? fmtMoney(card.amount, card.currency) : "",
+          card.promised_on ? fmtDay(card.promised_on) : "",
+          rq.status[card.status as keyof typeof rq.status] ?? ""].filter(Boolean).join(d.sep)
       : card.type === "opportunity"
         ? [localDigits(card.description ?? "", d.lang),
           card.quantity ? `${d.w.quantity} ${fmtNumber(card.quantity, d.lang)}` : "",
           card.value != null && card.currency ? fmtMoney(card.value, card.currency) : "",
           card.stage ? d.w.stage[card.stage as keyof typeof d.w.stage] ?? card.stage : ""].filter(Boolean).join(d.sep)
         : card.status === "published" ? d.kStatus.published : d.draftSaved;
-    const testid = card.type === "task" ? "task-card" : card.type === "opportunity" ? "opp-card" : "note-card";
+    const testid = card.type === "task" ? "task-card" : card.type === "opportunity" ? "opp-card" : card.type === "request" ? "req-card" : "note-card";
+    const acc = accepted[id];
+    const canAccept = card.type === "task" && !card.created && card.status === "pending_ack";
     return (
       <div key={id} className={`card made${st === "done" ? " undone" : ""}`} data-testid={testid}>
         <span className="made-icon" aria-hidden><Icon /></span>
@@ -238,6 +264,13 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
           {meta && <span className="made-meta block">{meta}</span>}
         </span>
         <div className="made-acts">
+          {canAccept && acc === "done" ? <span className="badge verified" data-testid="accepted">{c.acceptedState}</span>
+            : canAccept ? (
+              <button type="button" className="btn small" disabled={acc === "busy"} onClick={() => acceptTask(id)} data-testid="chat-accept">
+                <IconCheck />{c.accept}
+              </button>
+            ) : null}
+          {acc === "failed" && <span className="made-meta error" role="status">{c.acceptFailed}</span>}
           {!card.created ? (
             <Link className="btn ghost small" href={editHref(card.type, id)}>{c.open}</Link>
           ) : st === "done" ? <span className="badge archived" data-testid="undone">{c.undone}</span> : (
@@ -254,6 +287,19 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
           {st === "failed" && <span className="made-meta error" role="status">{c.undoFailed}</span>}
         </div>
       </div>
+    );
+  };
+
+  // A system notice speaks the member's language from its stored facts; anything else shows its text.
+  const noticeOf = (m: Local) => {
+    const lines = m.author === "system" && m.meta?.notice ? noticeLines(m.meta.notice, d) : null;
+    if (!lines) return null;
+    const [head, ...rest] = lines;
+    return (
+      <span className="chat-notice" data-testid={`notice-${m.meta.notice!.kind}`}>
+        <b>{head}</b>
+        {rest.length > 0 && <ul>{rest.map((l) => <li key={l}>{l}</li>)}</ul>}
+      </span>
     );
   };
 
@@ -302,7 +348,7 @@ export function Chat({ initial, d, aiDown, today }: { initial: ChatMessage[]; d:
               {sep}
               <div className={`bubble ${m.author === "user" ? "mine" : m.author === "system" ? "system" : "brain"}`} dir="auto"
                 data-testid={`msg-${m.author}`}>
-                {shown(m)}
+                {noticeOf(m) ?? shown(m)}
                 {sources.length > 0 && (
                   <div className="sources" data-testid="sources">
                     {sources.map((x) => (
