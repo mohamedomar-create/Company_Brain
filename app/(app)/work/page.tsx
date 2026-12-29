@@ -11,6 +11,7 @@ import {
   DoneItem, Flash, OPP_COLS, OppItem, PipelineBoard, TASK_COLS, TaskItem, canManage, type OppRow, type People, type TaskRow, type Viewer,
 } from "@/components/work";
 import { createOpportunity, createTask } from "./actions";
+import { AddRequest, REQUEST_COLS, RequestFlash, RequestItem, type RequestRow } from "@/components/requests";
 import { fmtNumber } from "@/lib/format";
 
 
@@ -21,7 +22,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const lang = parseLang((await cookies()).get(LANG_COOKIE)?.value);
   const d = t(lang);
   const sp = await searchParams;
-  const tab = sp.tab === "opps" ? "opps" : "tasks";
+  const tab = sp.tab === "opps" ? "opps" : sp.tab === "requests" ? "requests" : "tasks";
   const sb = await supabaseServer();
   const today = cairoToday();
 
@@ -33,7 +34,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
     sb.from("opportunities").select(OPP_COLS).eq("owner_id", member.userId).not("stage", "in", "(won,lost)")
       .order("updated_at", { ascending: false }).limit(100),
     sb.from("memberships").select("user_id, display_name, department, active").order("display_name"),
-    tab === "opps" ? sb.from("accounts").select("id, name").eq("active", true).order("name").limit(500) : Promise.resolve({ data: [] }),
+    tab !== "tasks" ? sb.from("accounts").select("id, name").eq("active", true).order("name").limit(500) : Promise.resolve({ data: [] }),
     tab === "opps" ? sb.from("products").select("id, name").eq("active", true).order("name").limit(500) : Promise.resolve({ data: [] }),
     // «خلصت»: what I finished this week (item 13).
     sb.from("tasks").select(TASK_COLS).eq("assignee_id", member.userId).eq("status", "done").gte("done_at", weekAgo)
@@ -44,6 +45,29 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
         .gte("closed_at", closedSince).order("closed_at", { ascending: false }).limit(50)
       : Promise.resolve({ data: [] }),
   ]);
+  // Phase 5: open requests to or from me (RLS also lets a manager/admin see their team's); admins also see unrouted ones.
+  const openReq = ["draft", "submitted", "assigned", "in_progress"];
+  const [reqForMeQ, reqMineQ, reqWaitingQ, reqClosedQ] = await Promise.all([
+    sb.from("requests").select(REQUEST_COLS).eq("owner_id", member.userId).in("status", ["assigned", "in_progress"])
+      .order("promised_on", { ascending: true, nullsFirst: false }).limit(100),
+    sb.from("requests").select(REQUEST_COLS).eq("creator_id", member.userId).in("status", openReq)
+      .order("created_at", { ascending: false }).limit(100),
+    member.role === "admin"
+      ? sb.from("requests").select(REQUEST_COLS).is("owner_id", null).in("status", ["draft", "submitted"])
+        .order("created_at", { ascending: true }).limit(100)
+      : Promise.resolve({ data: [] }),
+    tab === "requests"
+      ? sb.from("requests").select(REQUEST_COLS).in("status", ["completed", "rejected"])
+        .or(`creator_id.eq.${member.userId},owner_id.eq.${member.userId}`).gte("closed_at", weekAgo)
+        .order("closed_at", { ascending: false }).limit(20)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const reqForMe = (reqForMeQ.data ?? []) as unknown as RequestRow[];
+  const reqWaiting = (reqWaitingQ.data ?? []) as unknown as RequestRow[];
+  const seenReq = new Set([...reqForMe, ...reqWaiting].map((r) => r.id));
+  const reqMine = ((reqMineQ.data ?? []) as unknown as RequestRow[]).filter((r) => !seenReq.has(r.id));
+  const reqClosed = (reqClosedQ.data ?? []) as unknown as RequestRow[];
+  const reqOpen = reqForMe.length + reqWaiting.length + reqMine.length;
   const done = (doneQ.data ?? []) as TaskRow[];
   const tasks = (tasksQ.data ?? []) as TaskRow[];
   const opps = (oppsQ.data ?? []) as unknown as OppRow[];
@@ -69,6 +93,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const assignable = member.role === "employee" ? [] :
     (peopleQ.data ?? []).filter((p) => p.active && p.user_id !== member.userId && canManage(v, p.user_id, people));
 
+  const reqAssignable = member.role === "admin" ? (peopleQ.data ?? []).filter((p) => p.active) : [];
   const pending = tasks.filter((x) => x.status === "pending_ack");
   const active = tasks.filter((x) => x.status !== "pending_ack");
   const groups: { label: string; tone: string; list: TaskRow[] }[] = [
@@ -83,6 +108,7 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
   const overdue = groups[2].list.length;
   const fill = (s: string, n: number) => s.replace("{n}", fmtNumber(n, d.lang));
   const lead = tab === "opps" ? fill(d.ui.oppsLead, opps.length)
+    : tab === "requests" ? (reqOpen ? fill(d.rq.lead, reqOpen) : d.rq.none)
     : overdue ? fill(d.ui.overdueLead, overdue) : dueToday ? fill(d.ui.todayLead, dueToday) : d.ui.allClear;
 
   return (
@@ -96,11 +122,31 @@ export default async function WorkPage({ searchParams }: { searchParams: Promise
           <nav className="tabs" aria-label={d.w.title}>
             <Link href="/work" aria-current={tab === "tasks" ? "page" : undefined}>{d.ui.tabTasks} <span className="count">{fmtNumber(tasks.length, d.lang)}</span></Link>
             <Link href="/work?tab=opps" aria-current={tab === "opps" ? "page" : undefined}>{d.ui.tabOpps} <span className="count">{fmtNumber(opps.length, d.lang)}</span></Link>
+            <Link href="/work?tab=requests" aria-current={tab === "requests" ? "page" : undefined} data-testid="tab-requests">
+              {d.rq.tab} <span className="count">{fmtNumber(reqOpen, d.lang)}</span>
+            </Link>
           </nav>
         </header>
-        <Flash d={d} sp={sp} back={tab === "opps" ? "/work?tab=opps" : "/work"} />
+        {tab === "requests" ? <RequestFlash d={d} sp={sp} /> : <Flash d={d} sp={sp} back={tab === "opps" ? "/work?tab=opps" : "/work"} />}
 
-        {tab === "tasks" ? (
+        {tab === "requests" ? (
+          <section className="sheet" id="requests">
+            {[
+              { key: "forMe", label: d.rq.forMe, list: reqForMe, tone: "today" },
+              { key: "waiting", label: d.rq.waiting, list: reqWaiting, tone: "overdue" },
+              { key: "mine", label: d.rq.mine, list: reqMine, tone: "" },
+              { key: "closed", label: d.rq.closed, list: reqClosed, tone: "done" },
+            ].filter((g) => g.list.length).map((g) => (
+              <div key={g.key} data-testid={`req-group-${g.key}`}>
+                <h2 className={`group-label ${g.tone}`}>{g.label} <span className="count">{fmtNumber(g.list.length, d.lang)}</span></h2>
+                <ul className="list">{g.list.map((r) => <RequestItem key={r.id} r={r} d={d} me={member.userId} isAdmin={member.role === "admin"}
+                  people={people} assignable={reqAssignable} />)}</ul>
+              </div>
+            ))}
+            {reqOpen + reqClosed.length === 0 && <div className="empty-state"><p>{d.rq.none}</p></div>}
+            <AddRequest d={d} accounts={accountsQ.data ?? []} />
+          </section>
+        ) : tab === "tasks" ? (
           <section className="sheet" id="tasks">
             {tasks.length === 0 && done.length === 0 && <div className="empty-state"><p>{d.ui.emptyTasks}</p></div>}
             {groups.filter((g) => g.list.length).map((g) => (

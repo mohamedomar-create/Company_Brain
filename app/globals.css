@@ -229,6 +229,8 @@ details > summary::-webkit-details-marker { display: none; }
 .item .title { font-weight: var(--w-medium); overflow-wrap: anywhere; unicode-bidi: plaintext; }
 .item .meta { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); align-items: center; color: var(--ink-2); font-size: var(--fs-2); }
 .item .row-actions { display: flex; flex-wrap: wrap; gap: var(--s-1); align-items: center; margin-top: var(--s-1); }
+.item .row-actions, .item .small-print { grid-column: 2; }
+.small-print { display: block; font-size: var(--fs-1); }
 /* Desktop: quick actions appear on hover/focus so the list stays calm. Phones: always visible. */
 @media (hover: hover) and (min-width: 861px) {
   .item .quick-acts { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
@@ -304,6 +306,12 @@ details > summary::-webkit-details-marker { display: none; }
 .bubble.mine { margin-inline-start: auto; margin-inline-end: 0; background: var(--brand-soft); box-shadow: none; border-end-end-radius: var(--r-xs); }
 .bubble.brain { margin-inline-end: auto; margin-inline-start: 0; border-end-start-radius: var(--r-xs); }
 .bubble.system { margin-inline: auto; background: var(--draft-soft); color: var(--ink); box-shadow: none; text-align: center; font-size: var(--fs-2); }
+/* Phase 5: a notice (new task, request, morning summary) reads like a message from the Brain, marked on its edge. */
+.bubble.system:has(.chat-notice) { margin-inline: 0 auto; text-align: start; font-size: inherit; background: var(--surface);
+  border-inline-start: var(--rule) solid var(--brand); border-end-start-radius: var(--r-xs); }
+.chat-notice { display: block; white-space: normal; }
+.chat-notice ul { margin: var(--s-1) 0 0; padding-inline-start: var(--s-4); }
+.chat-notice li + li { margin-top: var(--s-0); }
 .bubble .state { display: flex; align-items: center; gap: var(--s-1); flex-wrap: wrap; font-size: var(--fs-1); color: var(--ink-2); margin-top: var(--s-1); }
 .bubble .state.error { color: var(--overdue); }
 .bubble .time { display: block; font-size: var(--fs-0); color: var(--ink-2); text-align: end; margin-top: var(--s-0); }
@@ -513,3 +521,9 @@ details.correct[open] > summary { background: transparent; color: var(--brand-in
 .shell:has(.nav-pending) .main > :is(.page, .chat) { display: none; }
 .shell:has(.nav-pending) .nav-skeleton { display: contents; }
 .nav-skeleton .page { flex: 1; }
+
+/* Phase 5: work-day checkboxes in the follow-up rules. */
+fieldset.days { border: var(--hair) solid var(--line); border-radius: var(--r-md); padding: var(--s-2) var(--s-3); margin: 0;
+  display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); grid-column: 1 / -1; }
+fieldset.days legend { padding-inline: var(--s-1); color: var(--ink-2); font-size: var(--fs-2); }
+label.check { display: inline-flex; align-items: center; gap: var(--s-1); min-height: var(--tap); }

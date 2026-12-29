@@ -119,3 +119,46 @@ export async function setDirectoryActive(formData: FormData) {
   revalidatePath("/work");
   redirect(`/admin?dir=${failed ? "failed" : active ? "restored" : "archived"}#directory`);
 }
+
+// ───────────── Phase 5: follow-up rules and request routes ─────────────
+
+const rulesBack = (r: string): never => { revalidatePath("/admin"); redirect(`/admin?rules=${r}#rules`); };
+
+const rulesSchema = z.object({
+  digestHour: z.coerce.number().int().min(5).max(12),
+  workDays: z.array(z.coerce.number().int().min(0).max(6)).min(1).max(7),
+  escalate: z.union([z.literal(""), z.coerce.number().int().min(1).max(14)]),
+  staleDays: z.coerce.number().int().min(3).max(90),
+});
+
+export async function saveFollowupRules(f: FormData) {
+  const p = rulesSchema.safeParse({
+    digestHour: f.get("digestHour"), workDays: f.getAll("workDays"), escalate: f.get("escalate") ?? "", staleDays: f.get("staleDays"),
+  });
+  if (!p.success) rulesBack("invalid");
+  const v = p.data!;
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("set_followup_settings", {
+    p_digest_hour: v.digestHour, p_work_days: v.workDays, p_escalate_after_days: v.escalate === "" ? null : v.escalate,
+    p_stale_days: v.staleDays,
+  });
+  rulesBack(error ? (/invalid/.test(error.message) ? "invalid" : "failed") : "saved");
+}
+
+const routeSchema = z.object({ kind: z.enum(["order", "service", "collection", "idea"]), owner: z.union([z.uuid(), z.literal("")]) });
+
+export async function saveRequestRoute(f: FormData) {
+  const p = routeSchema.safeParse({ kind: f.get("kind"), owner: f.get("owner") ?? "" });
+  if (!p.success) rulesBack("invalid");
+  const sb = await supabaseServer();
+  const { error } = await sb.rpc("set_request_route", { p_kind: p.data!.kind, p_owner: p.data!.owner || null });
+  rulesBack(error ? "failed" : "route");
+}
+
+/** "Send me today's summary now": lets an admin see exactly what the morning job sends. */
+export async function previewDigest() {
+  const sb = await supabaseServer();
+  const { data, error } = await sb.rpc("my_digest_now");
+  if (error) rulesBack("failed");
+  rulesBack(data?.posted ? "sent" : data?.empty ? "empty" : "already");
+}

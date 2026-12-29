@@ -14,3 +14,14 @@ describe("the 3 things that need you", () => {
     expect(needsYou(base)).toEqual([]);
   });
 });
+
+describe("Phase 5: requests in the 3 things", () => {
+  it("a late payment promise comes right after overdue tasks; requests waiting on you before today's tasks", () => {
+    expect(needsYou({ ...base, overdue: 1, mineToday: 2, lateCollections: 1, myRequests: 3 }).map((n) => n.key))
+      .toEqual(["overdue", "lateCollections", "myRequests"]);
+  });
+  it("only admins are told about requests with no owner", () => {
+    expect(needsYou({ ...base, unrouted: 2, isAdmin: false })).toEqual([]);
+    expect(needsYou({ ...base, unrouted: 2 })).toEqual([{ key: "unrouted", count: 2, href: "/work?tab=requests" }]);
+  });
+});

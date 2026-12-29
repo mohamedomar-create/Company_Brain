@@ -10,7 +10,7 @@
 --
 -- WHAT COUNTS AS TEST DATA
 --   * accounts whose email ends in @example.test, and everything they own or created
---     (chats, notes, deals, tasks, pending questions, AI usage rows, history events);
+--     (chats, notes, deals, tasks, requests, pending questions, AI usage rows, history events);
 --   * notes carrying the browser-test markers "(اختبار <digits>)", "retry check <uuid>",
 --     "offline <digits>", whoever saved them;
 --   * newer versions of any of those notes;
@@ -66,6 +66,11 @@ create temp table cleanup_task on commit drop as
      or opportunity_id in (select id from cleanup_opp)
      or source_message_id in (select id from cleanup_msg);
 
+create temp table cleanup_req on commit drop as
+  select id from public.requests
+  where creator_id in (select id from cleanup_users) or workspace_id in (select id from cleanup_ws)
+     or source_message_id in (select id from cleanup_msg);
+
 create temp table cleanup_pending on commit drop as
   select id from public.pending_actions
   where user_id in (select id from cleanup_users) or workspace_id in (select id from cleanup_ws)
@@ -75,7 +80,9 @@ create temp table cleanup_acc on commit drop as
   select a.id from public.accounts a
   where (a.created_by in (select id from cleanup_users) or a.workspace_id in (select id from cleanup_ws))
     and not exists (select 1 from public.opportunities o
-                    where o.account_id = a.id and o.id not in (select id from cleanup_opp));
+                    where o.account_id = a.id and o.id not in (select id from cleanup_opp))
+    and not exists (select 1 from public.requests r
+                    where r.account_id = a.id and r.id not in (select id from cleanup_req));
 
 create temp table cleanup_prod on commit drop as
   select p.id from public.products p
@@ -96,6 +103,7 @@ create temp table cleanup_events on commit drop as
      or e.entity_id in (select id from cleanup_users union all select id from cleanup_ki
                         union all select id from cleanup_opp union all select id from cleanup_task
                         union all select id from cleanup_pending union all select id from cleanup_acc
+                        union all select id from cleanup_req
                         union all select id from cleanup_prod)
      or e.source_message_id in (select id from cleanup_msg);
 
@@ -113,6 +121,7 @@ create temp table cleanup_report on commit drop as
     (7,  'real notes restored as current',        (select count(*) from cleanup_restore)),
     (8,  'deals',                                 (select count(*) from cleanup_opp)),
     (9,  'tasks',                                 (select count(*) from cleanup_task)),
+    (15, 'requests',                              (select count(*) from cleanup_req)),
     (10, 'pending questions',                     (select count(*) from cleanup_pending)),
     (11, 'customers',                             (select count(*) from cleanup_acc)),
     (12, 'products',                              (select count(*) from cleanup_prod)),
@@ -138,6 +147,16 @@ begin
   delete from public.pending_actions where id in (select id from cleanup_pending);
   delete from public.tasks where id in (select id from cleanup_task);
   delete from public.opportunities where id in (select id from cleanup_opp);
+  -- Requests (added in Phase 5).
+  if to_regclass('public.requests') is not null then
+    delete from public.requests where id in (select id from cleanup_req);
+    -- A real person's request that a test account was handling goes back to waiting for an owner.
+    update public.requests set owner_id = null, updated_at = now(),
+      status = case when status in ('assigned', 'in_progress') then 'submitted' else status end
+      where owner_id in (select id from cleanup_users);
+    delete from public.request_routes
+      where owner_id in (select id from cleanup_users) or workspace_id in (select id from cleanup_ws);
+  end if;
   update public.knowledge_items set supersedes_id = null where id in (select id from cleanup_ki);
   delete from public.knowledge_items where id in (select id from cleanup_ki);
   update public.accounts set owner_id = null where owner_id in (select id from cleanup_users);

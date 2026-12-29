@@ -264,6 +264,30 @@ Not done / limits:
 
 **Order for production (owner approval):** apply the two Phase 4 migrations first, then merge. They only add functions and record two more fields in review events; the current `main` runs unchanged on them.
 
+## Phase 5 — follow-ups (M4) (2026-12-29)
+
+Branch `claude/clever-cray-cqut2e`. Screenshots on staging data, phone (375 px) and desktop (1280 px), Arabic and English: `docs/screenshots/phase5/<screen>-<phone|desktop>-<ar|en>.jpg` (chat for an employee and an admin, requests tab for each, follow-up rules, dashboard) and `notice-phone-<ar|en>.jpg`.
+
+| Area | What changed | Test |
+|---|---|---|
+| Assignments | «مهمة لأحمد: …» / "task for Sara: …" sends a task to a colleague (managers: their department; admins: anyone); several matching names → choices; the person gets a chat notice with «قبلت», and the sender is told when it is accepted. «قبلت» in chat accepts the waiting task (or asks which) | `followups-chat`, `tests/db/followups`, E2E assign → accept |
+| Requests | «طلب: …», «صيانة: …», «تحصيل: …», «فكرة: …» from chat or the new «الطلبات» tab in My Work: for me / waiting for an owner (admins) / mine / closed this week, with start, complete, reject with reason, assign (admin) and «تراجع» for 30 minutes | `followups-chat`, `tests/db/followups`, E2E routing |
+| Payment promises | «العميل وعد يحول ٣٠٠ ألف الأحد» asks which customer, then saves a payment promise (amount, date) — said and shown as not money received | `followups-chat` (mandatory case), E2E promise |
+| Rules | Settings → «قواعد المتابعة»: summary hour, work days, manager escalation (off by default), days before a deal counts as stale, who receives each kind of request, «ابعتلي ملخص النهارده دلوقتي» | `tests/db/followups` (validation), E2E rules |
+| Morning summary | One message per person per work day at the set hour (Cairo), only when there is something; deterministic template, no AI; job claimed with a lease, retried at most 3 times, never posted twice | `tests/db/followups` (hours, Friday, repeat runs, retries, escalation scope) |
+| Dashboard | The "needs you" list adds late payment promises, requests waiting on you and (admins) requests with no owner | `needs` |
+
+**Found and fixed by the new tests:** the test-data cleanup script failed on customers used by requests (foreign key); it now removes test requests, frees real requests that test accounts were handling and drops their routes.
+
+Results: unit 269/269, DB 109/109, E2E 42/42 against staging (one Milestone 1 check was narrowed because member names now also appear in the routing dropdowns). Lint, typecheck and secret scan clean. Migration `20261229100000_phase5_followups.sql` applied to staging only, with the `pg_cron` job `company-brain-followups` (every 15 minutes).
+
+Not done / limits:
+- Notices are in-app only (chat); no push, email or WhatsApp yet.
+- Requests have no approval step (draft → submitted is immediate) and no free-form fields beyond title, customer, amount and date.
+- The summary hour is per workspace, not per person.
+
+**Order for production (owner approval):** apply the Phase 5 migration first (it enables `pg_cron` if needed and schedules the job), then merge. It only adds tables, functions and triggers; the current `main` runs unchanged on it. Morning summaries start at 08:00 Cairo on Sunday–Thursday; escalation stays off until an admin turns it on.
+
 ## Known limitations / deferred
 
 - No real AI provider yet: free-text interpretation is tested only against a local mock. Choose a provider for benchmarking (Decision D); I will verify current terms and prices before enabling.

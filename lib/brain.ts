@@ -13,7 +13,8 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import type { KnowledgeHit, SourceCard } from "@/lib/knowledge/types";
 import { parseWorkCommand } from "@/lib/domain/work";
 import {
-  answerFor, correctNumber, draftOpportunity, draftTask, finishOpportunity, finishTask, listWork, offerRecord, openPending,
+  acceptTask, answerFor, assignTask, correctNumber, draftOpportunity, draftRequest, draftTask, finishOpportunity, finishRequest,
+  finishTask, listWork, offerRecord, openPending,
   resume, type Hooks, type WorkCard,
 } from "@/lib/work/engine";
 import { groundedMoney, groundedQuantity, mentioned } from "@/lib/work/ground";
@@ -169,7 +170,13 @@ async function reply(
   const work = parseWorkCommand(text);
   if (work?.type === "list") return listWork(sb, ctx, work.list, lang);
   if (work?.type === "correct") return correctNumber(sb, ctx, messageId, work.from, work.to, lang);
+  if (work?.type === "task" && work.assignee) return assignTask(sb, ctx, messageId, work.body, work.assignee, lang);
   if (work?.type === "task") return finishTask(sb, draftTask(messageId, "task", work.body), lang);
+  if (work?.type === "accept") return acceptTask(sb, ctx, messageId, lang);
+  if (work?.type === "request") {
+    const d = await draftRequest(sb, messageId, "req", work.kind, work.body);
+    return d ? finishRequest(sb, d, lang) : { status: "failed", content: s.saveFailed, meta: { retry: true } };
+  }
   if (work?.type === "opportunity") {
     const d = await draftOpportunity(sb, messageId, "opp", work.body);
     return d ? finishOpportunity(sb, ctx, d, lang) : { status: "failed", content: s.saveFailed, meta: { retry: true } };
